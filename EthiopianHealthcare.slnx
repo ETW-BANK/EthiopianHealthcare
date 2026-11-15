@@ -1,0 +1,13 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path="Directory.Packages.props" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/EthiopianHealthcare.Api/EthiopianHealthcare.Api.csproj" />
+    <Project Path="src/EthiopianHealthcare.Application/EthiopianHealthcare.Application.csproj" />
+    <Project Path="src/EthiopianHealthcare.Contracts/EthiopianHealthcare.Contracts.csproj" />
+    <Project Path="src/EthiopianHealthcare.Domain/EthiopianHealthcare.Domain.csproj" />
+    <Project Path="src/EthiopianHealthcare.Infrastructure/EthiopianHealthcare.Infrastructure.csproj" />
+    <Project Path="src/EthiopianHealthcare.Utility/EthiopianHealthcare.Utility.csproj" />
+  </Folder>
+</Solution>

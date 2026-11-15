@@ -1,0 +1,214 @@
+﻿
+using EthiopianHealthcare.Domain.Entities;
+using EthiopianHealthcare.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+
+
+namespace EthiopianHealthcare.Infrastructure
+{
+    public class HealthcareDbContext : DbContext
+    {
+        public HealthcareDbContext(DbContextOptions<HealthcareDbContext> options)
+            : base(options) { }
+
+        public DbSet<Person> Persons => Set<Person>();
+        public DbSet<Facility> Facilities => Set<Facility>();
+        public DbSet<PatientNumber> PatientNumbers => Set<PatientNumber>();
+        public DbSet<Encounter> Encounters => Set<Encounter>();
+        public DbSet<EthiopianHealthcare.Domain.Entities.Prescription> Prescriptions => Set<EthiopianHealthcare.Domain.Entities.Prescription>();
+        public DbSet<PrescriptionItem> PrescriptionItems => Set<PrescriptionItem>();
+        public DbSet<PharmacySuggestion> PharmacySuggestions => Set<PharmacySuggestion>();
+        public DbSet<SuggestionItem> SuggestionItems => Set<SuggestionItem>();
+        public DbSet<PrescriptionEvent> PrescriptionEvents => Set<PrescriptionEvent>();
+        public DbSet<PatientNumberCounter> PatientNumberCounters => Set<PatientNumberCounter>();
+
+        protected override void OnModelCreating(ModelBuilder b)
+        {
+            // ── Person ─────────────────────────────────────────────────
+            b.Entity<Person>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);        // ULID
+
+                e.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+
+                // Partial unique indexes: only enforce when the attribute is present
+                e.HasIndex(x => x.FaydaId)
+                    .IsUnique()
+                    .HasFilter("\"FaydaId\" IS NOT NULL");
+
+                e.HasIndex(x => x.PassportNo)
+                    .IsUnique()
+                    .HasFilter("\"PassportNo\" IS NOT NULL");
+
+                e.HasIndex(x => x.KebeleId)
+                    .IsUnique()
+                    .HasFilter("\"KebeleId\" IS NOT NULL");
+
+                e.HasIndex(x => x.RefugeeId)
+                    .IsUnique()
+                    .HasFilter("\"RefugeeId\" IS NOT NULL");
+
+                // Dedup lookup
+                e.HasIndex(x => new { x.FullName, x.DateOfBirth });
+            });
+
+            // ── Facility ───────────────────────────────────────────────
+            b.Entity<Facility>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+                e.Property(x => x.FacilityCode).HasMaxLength(10).IsRequired();
+                e.HasIndex(x => x.FacilityCode).IsUnique();
+                e.Property(x => x.Name).HasMaxLength(200).IsRequired();
+            });
+
+            // ── PatientNumber ──────────────────────────────────────────
+            b.Entity<PatientNumber>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+                e.Property(x => x.Number).HasMaxLength(40).IsRequired();
+                e.Property(x => x.IssuingFacilityCode).HasMaxLength(10).IsRequired();
+
+                // The number typed at a pharmacy must be globally unique
+                e.HasIndex(x => x.Number).IsUnique();
+
+                // A facility can't issue the same sequence twice
+                e.HasIndex(x => new { x.IssuingFacilityId, x.Sequence }).IsUnique();
+
+                e.HasOne(x => x.Person)
+                    .WithMany(p => p.PatientNumbers)
+                    .HasForeignKey(x => x.PersonId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.IssuingFacility)
+                    .WithMany(f => f.IssuedPatientNumbers)
+                    .HasForeignKey(x => x.IssuingFacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+            // ── Encounter ──────────────────────────────────────────────
+            b.Entity<Encounter>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Person)
+                    .WithMany(p => p.Encounters)
+                    .HasForeignKey(x => x.PersonId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Facility)
+                    .WithMany(f => f.Encounters)
+                    .HasForeignKey(x => x.FacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.PatientNumber)
+                    .WithMany()
+                    .HasForeignKey(x => x.PatientNumberId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasIndex(x => new { x.PersonId, x.StartedAt });
+            });
+
+            // ── Prescription ───────────────────────────────────────────
+            b.Entity<EthiopianHealthcare.Domain.Entities.Prescription>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Person)
+                    .WithMany(p => p.Prescriptions)
+                    .HasForeignKey(x => x.PersonId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Encounter)
+                    .WithMany(en => en.Prescriptions)
+                    .HasForeignKey(x => x.EncounterId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.IssuingFacility)
+                    .WithMany()
+                    .HasForeignKey(x => x.IssuingFacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasIndex(x => new { x.PersonId, x.PrescribedAt });
+                e.HasIndex(x => x.Status);
+            });
+
+            b.Entity<PrescriptionItem>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Prescription)
+                    .WithMany(p => p.Items)
+                    .HasForeignKey(x => x.PrescriptionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+
+                e.HasIndex(x => new { x.PrescriptionId, x.Version });
+            });
+
+            // ── PharmacySuggestion ─────────────────────────────────────
+            b.Entity<PharmacySuggestion>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Prescription)
+                    .WithMany(p => p.Suggestions)
+                    .HasForeignKey(x => x.PrescriptionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.PharmacyFacility)
+                    .WithMany()
+                    .HasForeignKey(x => x.PharmacyFacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                // ONE pending suggestion per prescription
+                e.HasIndex(x => x.PrescriptionId)
+                    .IsUnique()
+                    .HasFilter("\"Status\" = 0");   // 0 = Pending
+            });
+
+            b.Entity<SuggestionItem>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Suggestion)
+                    .WithMany(s => s.ProposedItems)
+                    .HasForeignKey(x => x.SuggestionId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+            b.Entity<PatientNumberCounter>(e =>
+            {
+                e.HasKey(x => x.FacilityId);
+                e.HasOne(x => x.Facility)
+                    .WithOne()
+                    .HasForeignKey<PatientNumberCounter>(x => x.FacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+            // ── PrescriptionEvent ──────────────────────────────────────
+            b.Entity<PrescriptionEvent>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Prescription)
+                    .WithMany(p => p.Events)
+                    .HasForeignKey(x => x.PrescriptionId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasIndex(x => new { x.PrescriptionId, x.OccurredAt });
+
+                // Only one Closed event per prescription
+                e.HasIndex(x => x.PrescriptionId)
+                    .IsUnique()
+                    .HasFilter($"\"ToStatus\" = {(int)PrescriptionStatus.Closed}");
+            });
+        }
+    }
+}

@@ -1,0 +1,13 @@
+{
+  "profiles": {
+    "EthiopianHealthcare.Api": {
+      "commandName": "Project",
+      "launchBrowser": true,
+      "launchUrl": "scalar/v1",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      },
+      "applicationUrl": "https://localhost:60513;http://localhost:60514"
+    }
+  }
+}
