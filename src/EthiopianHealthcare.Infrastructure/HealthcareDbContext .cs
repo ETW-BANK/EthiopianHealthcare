@@ -22,6 +22,7 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<SuggestionItem> SuggestionItems => Set<SuggestionItem>();
         public DbSet<PrescriptionEvent> PrescriptionEvents => Set<PrescriptionEvent>();
         public DbSet<PatientNumberCounter> PatientNumberCounters => Set<PatientNumberCounter>();
+        public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -54,6 +55,23 @@ namespace EthiopianHealthcare.Infrastructure
                 e.HasIndex(x => new { x.FullName, x.DateOfBirth });
             });
 
+            b.Entity<StaffMember>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.Property(x => x.Email).HasMaxLength(150).IsRequired();
+                e.HasIndex(x => x.Email).IsUnique(); // Emails must be unique
+
+                e.Property(x => x.FullName).HasMaxLength(200).IsRequired();
+                e.Property(x => x.Role).HasMaxLength(50).IsRequired();
+
+                // A staff member must belong to a facility
+                e.HasOne(x => x.Facility)
+                    .WithMany()
+                    .HasForeignKey(x => x.FacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
             // ── Facility ───────────────────────────────────────────────
             b.Entity<Facility>(e =>
             {

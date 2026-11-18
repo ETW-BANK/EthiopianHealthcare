@@ -26,6 +26,8 @@ namespace EthiopianHealthcare.Application.Prescriptions
         Task ApproveSuggestionAsync(string suggestionId, string doctorId, string remark, CancellationToken ct = default);
 
         Task RejectSuggestionAsync(string suggestionId, string doctorId, string remark, CancellationToken ct = default);
+
+        Task<string> CreatePrescriptionAsync(CreatePrescriptionRequest request, CancellationToken ct = default);
     }
 }
 

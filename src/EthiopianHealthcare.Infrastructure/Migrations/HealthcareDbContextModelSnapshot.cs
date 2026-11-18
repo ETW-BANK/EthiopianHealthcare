@@ -467,6 +467,51 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.ToTable("PrescriptionItems");
                 });
 
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.StaffMember", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<string>("FacilityId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Role")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.HasIndex("FacilityId");
+
+                    b.ToTable("StaffMembers");
+                });
+
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.SuggestionItem", b =>
                 {
                     b.Property<string>("Id")
@@ -629,6 +674,17 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Prescription");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.StaffMember", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Facility", "Facility")
+                        .WithMany()
+                        .HasForeignKey("FacilityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Facility");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.SuggestionItem", b =>
