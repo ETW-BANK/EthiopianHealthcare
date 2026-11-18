@@ -1,97 +1,102 @@
-﻿using EthiopianHealthcare.Application.History;
-using Microsoft.EntityFrameworkCore;
-using System;
-using System.Collections.Generic;
-using System.Text;
+﻿using Microsoft.EntityFrameworkCore;
+using EthiopianHealthcare.Application.History;
+using EthiopianHealthcare.Domain.Enums;
 
-namespace EthiopianHealthcare.Infrastructure.History
+namespace EthiopianHealthcare.Infrastructure.History;
+
+public class PatientHistoryService : IPatientHistoryService
 {
-    public class PatientHistoryService : IPatientHistoryService
+    private readonly HealthcareDbContext _db;
+
+    public PatientHistoryService(HealthcareDbContext db) => _db = db;
+
+    public async Task<PatientHistoryDto?> GetHistoryByPatientNumberAsync(
+        string patientNumber, int pageNumber, int pageSize, CancellationToken ct = default)
     {
-        private readonly HealthcareDbContext _db;
+        // 1. Resolve the national PersonId
+        var personId = await _db.PatientNumbers
+            .Where(pn => pn.Number == patientNumber)
+            .Select(pn => pn.PersonId)
+            .FirstOrDefaultAsync(ct);
 
-        public PatientHistoryService(HealthcareDbContext db) => _db = db;
+        if (personId == null) return null;
 
-        public async Task<PatientHistoryDto?> GetHistoryByPatientNumberAsync(string patientNumber, CancellationToken ct = default)
-        {
-            // 1. Resolve the national PersonId from the specific number typed by the doctor
-            var personId = await _db.PatientNumbers
-                .Where(pn => pn.Number == patientNumber)
-                .Select(pn => pn.PersonId)
-                .FirstOrDefaultAsync(ct);
+        // 2. Pass the pagination down to the main method
+        return await GetHistoryByPersonIdAsync(personId, pageNumber, pageSize, ct);
+    }
 
-            if (personId == null) return null;
+    public async Task<PatientHistoryDto?> GetHistoryByPersonIdAsync(
+        string personId, int pageNumber, int pageSize, CancellationToken ct = default)
+    {
+        // 1. Fetch the Person
+        var person = await _db.Persons
+            .AsNoTracking()
+            .FirstOrDefaultAsync(p => p.Id == personId, ct);
 
-            return await GetHistoryByPersonIdAsync(personId, ct);
-        }
+        if (person == null) return null;
 
-        public async Task<PatientHistoryDto?> GetHistoryByPersonIdAsync(string personId, CancellationToken ct = default)
-        {
-            // 2. Fetch the Person
-            var person = await _db.Persons
-                .AsNoTracking()
-                .FirstOrDefaultAsync(p => p.Id == personId, ct);
+        // 2. Fetch Paginated Encounters (Visits)
+        var encounters = await _db.Encounters
+            .AsNoTracking()
+            .Include(e => e.Facility)
+            .Where(e => e.PersonId == personId)
+            .OrderByDescending(e => e.StartedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .Select(e => new EncounterHistoryDto(
+                e.Id,
+                e.Facility.FacilityCode,
+                e.Facility.Name,
+                e.StartedAt,
+                e.ClinicalSummary
+            ))
+            .ToListAsync(ct);
 
-            if (person == null) return null;
+        // 3. Fetch Paginated Prescriptions
+        var prescriptions = await _db.Prescriptions
+            .AsNoTracking()
+            .Include(p => p.IssuingFacility)
+            .Include(p => p.Items)
+            .Include(p => p.Events)
+            .Where(p => p.PersonId == personId)
+            .OrderByDescending(p => p.PrescribedAt)
+            .Skip((pageNumber - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(ct);
 
-            // 3. Fetch Encounters (Visits)
-            var encounters = await _db.Encounters
-                .AsNoTracking()
-                .Include(e => e.Facility)
-                .Where(e => e.PersonId == personId)
-                .OrderByDescending(e => e.StartedAt)
-                .Select(e => new EncounterHistoryDto(
-                    e.Id,
-                    e.Facility.FacilityCode,
-                    e.Facility.Name,
-                    e.StartedAt,
-                    e.ClinicalSummary
-                ))
-                .ToListAsync(ct);
+        // 4. Map Prescriptions to DTOs
+        var rxDtos = prescriptions.Select(rx => new PrescriptionHistoryDto(
+            rx.Id,
+            rx.IssuingFacility.FacilityCode,
+            rx.PrescriberId,
+            rx.PrescribedAt,
+            rx.Status,
+            rx.Version,
 
-            // 4. Fetch Prescriptions & Timeline Events
-            var prescriptions = await _db.Prescriptions
-                .AsNoTracking()
-                .Include(p => p.IssuingFacility)
-                .Include(p => p.Items)
-                .Include(p => p.Events)
-                .Where(p => p.PersonId == personId)
-                .OrderByDescending(p => p.PrescribedAt)
-                .ToListAsync(ct);
+            // Only show current items
+            rx.Items
+                .Where(i => i.Version == rx.Version)
+                .Select(i => new PrescriptionItemDto(i.DrugName, i.Dose, i.Frequency, i.Quantity))
+                .ToList(),
 
-            var rxDtos = prescriptions.Select(rx => new PrescriptionHistoryDto(
-                rx.Id,
-                rx.IssuingFacility.FacilityCode,
-                rx.PrescriberId,
-                rx.PrescribedAt,
-                rx.Status,
-                rx.Version,
+            // The full timeline
+            rx.Events
+                .OrderBy(e => e.OccurredAt)
+                .Select(e => new PrescriptionTimelineEventDto(
+                    e.OccurredAt,
+                    e.FacilityCode,
+                    e.ActorType.ToString(),
+                    e.ToStatus.ToString(),
+                    e.Remark
+                )).ToList()
+        )).ToList();
 
-                // Only show the current version of the items (hides the historical rejected ones)
-                rx.Items
-                    .Where(i => i.Version == rx.Version)
-                    .Select(i => new PrescriptionItemDto(i.DrugName, i.Dose, i.Frequency, i.Quantity))
-                    .ToList(),
-
-                // The full, immutable audit trail
-                rx.Events
-                    .OrderBy(e => e.OccurredAt)
-                    .Select(e => new PrescriptionTimelineEventDto(
-                        e.OccurredAt,
-                        e.FacilityCode,
-                        e.ActorType.ToString(),
-                        e.ToStatus.ToString(),
-                        e.Remark
-                    )).ToList()
-            )).ToList();
-
-            return new PatientHistoryDto(
-                person.Id,
-                person.FullName,
-                person.DateOfBirth,
-                encounters,
-                rxDtos
-            );
-        }
+        return new PatientHistoryDto(
+            person.Id,
+            person.FullName,
+            person.DateOfBirth,
+            encounters,
+            rxDtos
+        );
     }
 }

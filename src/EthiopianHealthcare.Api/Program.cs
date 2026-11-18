@@ -1,28 +1,54 @@
 ﻿using EthiopianHealthcare.Application.Auth;
 using EthiopianHealthcare.Application.History;
 using EthiopianHealthcare.Application.Numbering;
+using EthiopianHealthcare.Application.Patients;
 using EthiopianHealthcare.Application.Pharmacy;
 using EthiopianHealthcare.Application.Prescriptions;
 using EthiopianHealthcare.Infrastructure;
 using EthiopianHealthcare.Infrastructure.Auth;
 using EthiopianHealthcare.Infrastructure.History;
 using EthiopianHealthcare.Infrastructure.Numbering;
+using EthiopianHealthcare.Infrastructure.Patients;
 using EthiopianHealthcare.Infrastructure.Pharmacy;
 using EthiopianHealthcare.Infrastructure.Prescription;
+using FluentValidation;
+using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Scalar.AspNetCore;
+using Serilog;
 using System.Text;
 
-var builder = WebApplication.CreateBuilder(args);
 
-// 1. Add Database
-builder.Services.AddDbContext<HealthcareDbContext>(options =>
+Log.Logger = new LoggerConfiguration()
+    .MinimumLevel.Information()
+    .WriteTo.Console()
+    .WriteTo.File("logs/healthcare-api-.txt", rollingInterval: RollingInterval.Day)
+    .CreateLogger();
+
+
+try
+{
+    Log.Information("Starting Ethiopian Healthcare API...");
+    var builder = WebApplication.CreateBuilder(args);
+
+    builder.Host.UseSerilog();
+
+    // 1. Add Database
+    builder.Services.AddDbContext<HealthcareDbContext>(options =>
     options.UseSqlServer(builder.Configuration.GetConnectionString("DefaultConnection")));
 // OR: options.UseNpgsql(...) for PostgreSQL
-
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowFrontend", policy =>
+    {
+        policy.WithOrigins("http://localhost:3000", "http://localhost:5173") // React/Angular/Vite default ports
+              .AllowAnyHeader()
+              .AllowAnyMethod();
+    });
+});
 
 // 2. Register Services
 builder.Services.AddScoped<IPatientSequenceProvider, SqlServerPatientSequenceProvider>();
@@ -32,6 +58,10 @@ builder.Services.AddScoped<IPrescriptionExpiryService, PrescriptionExpiryService
 builder.Services.AddHostedService<EthiopianHealthcare.Api.BackgroundJobs.PrescriptionExpiryWorker>();
 builder.Services.AddScoped<IPharmacyLookupService, PharmacyLookupService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IPatientService, PatientService>();
+
+builder.Services.AddFluentValidationAutoValidation();
+builder.Services.AddValidatorsFromAssemblyContaining<RegisterPatientRequest>();
 
 var jwtSecret = builder.Configuration["JwtSettings:Secret"]!;
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -107,6 +137,7 @@ if (app.Environment.IsDevelopment())
     app.MapScalarApiReference();
     app.MapGet("/", () => Results.Redirect("/scalar/v1"));
 }
+app.UseCors("AllowFrontend");
 
 app.UseHttpsRedirection();
 app.UseAuthentication();
@@ -114,3 +145,12 @@ app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
+}
+catch (Exception ex)
+{
+    Log.Fatal(ex, "Application start-up failed");
+}
+finally
+{
+    Log.CloseAndFlush();
+}
