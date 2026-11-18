@@ -247,6 +247,80 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
                    message.Contains("duplicate", StringComparison.OrdinalIgnoreCase);
         }
 
-      
+        public async Task<string> CreatePrescriptionAsync(CreatePrescriptionRequest request, CancellationToken ct = default)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            // 1. Resolve the Patient Number to a PersonId
+            var patientNumber = await _db.PatientNumbers
+                .FirstOrDefaultAsync(pn => pn.Number == request.PatientNumber, ct)
+                ?? throw new InvalidOperationException($"Patient number '{request.PatientNumber}' not found.");
+
+            // 2. Resolve the Facility
+            var facility = await _db.Facilities
+                .FirstOrDefaultAsync(f => f.FacilityCode == request.FacilityCode, ct)
+                ?? throw new InvalidOperationException($"Facility '{request.FacilityCode}' not found.");
+
+            // 3. Create the Encounter
+            var encounter = new Domain.Entities.Encounter
+            {
+                Id = Guid.NewGuid().ToString(),
+                PersonId = patientNumber.PersonId,
+                FacilityId = facility.Id,
+                PatientNumberId = patientNumber.Id,
+                StartedAt = DateTime.UtcNow,
+                ClinicalSummary = request.ClinicalSummary,
+                RecordedBy = request.PrescriberId,
+                CreatedAt = DateTime.UtcNow
+            };
+            _db.Encounters.Add(encounter);
+
+            // 4. Create the Prescription
+            var prescription = new Domain.Entities.Prescription
+            {
+                Id = Guid.NewGuid().ToString(),
+                PersonId = patientNumber.PersonId,
+                EncounterId = encounter.Id,
+                IssuingFacilityId = facility.Id,
+                PrescriberId = request.PrescriberId,
+                PrescribedAt = DateTime.UtcNow,
+                Status = PrescriptionStatus.Active,
+                Version = 1,
+                DoctorNote = request.DoctorNote,
+                CreatedAt = DateTime.UtcNow,
+                Items = request.Items.Select(i => new Domain.Entities.PrescriptionItem
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    DrugCode = i.DrugCode,
+                    DrugName = i.DrugName,
+                    Dose = i.Dose,
+                    Frequency = i.Frequency,
+                    Quantity = i.Quantity,
+                    DurationDays = i.DurationDays,
+                    Version = 1,
+                    IsSubstitution = false
+                }).ToList()
+            };
+            _db.Prescriptions.Add(prescription);
+
+            // 5. Log the Event
+            _db.PrescriptionEvents.Add(new Domain.Entities.PrescriptionEvent
+            {
+                Id = Guid.NewGuid().ToString(),
+                PrescriptionId = prescription.Id,
+                FromStatus = null, // First state
+                ToStatus = PrescriptionStatus.Active,
+                ActorType = PrescriptionActorType.Doctor,
+                ActorId = request.PrescriberId,
+                FacilityCode = request.FacilityCode,
+                OccurredAt = DateTime.UtcNow,
+                Remark = "Prescription created."
+            });
+
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return prescription.Id;
+        }
     }
 }
