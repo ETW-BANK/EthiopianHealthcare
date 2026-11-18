@@ -9,8 +9,8 @@
 	<ItemGroup>
 		<ProjectReference Include="..\EthiopianHealthcare.Domain\EthiopianHealthcare.Domain.csproj" />
 	</ItemGroup>
-	<ItemGroup>
 	
+	<ItemGroup>
 		<PackageReference Include="FluentValidation.AspNetCore" />
 		
 	</ItemGroup>

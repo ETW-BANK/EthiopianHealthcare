@@ -1,14 +1,12 @@
 ﻿using EthiopianHealthcare.Domain.Enums;
-using System;
-using System.Collections.Generic;
-using System.Text;
+
 
 namespace EthiopianHealthcare.Application.Patients
 {
     public record RegisterPatientRequest(
     string FullName,
     DateOnly DateOfBirth,
-    Gender Sex,
+    PersonSex Sex,
     string? FaydaId,
     string? PassportNo,
     string? Phone,

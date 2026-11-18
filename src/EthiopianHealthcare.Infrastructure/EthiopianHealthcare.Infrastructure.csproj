@@ -14,6 +14,7 @@
   <ItemGroup>
     
     <ProjectReference Include="..\EthiopianHealthcare.Application\EthiopianHealthcare.Application.csproj" />
+	  <ProjectReference Include="..\EthiopianHealthcare.Domain\EthiopianHealthcare.Domain.csproj" />
   </ItemGroup>
 
   <PropertyGroup>

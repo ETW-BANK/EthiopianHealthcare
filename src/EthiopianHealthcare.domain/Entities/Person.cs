@@ -1,8 +1,5 @@
 ﻿using EthiopianHealthcare.Domain.Enums;
-using System;
-using System.Collections.Generic;
-using System.Diagnostics.Metrics;
-using System.Text;
+
 
 namespace EthiopianHealthcare.Domain.Entities
 {
@@ -26,7 +23,7 @@ namespace EthiopianHealthcare.Domain.Entities
         // ── Core demographics ──
         public string FullName { get; set; } = default!;
         public string? FullNameAmharic { get; set; }
-        public Gender Sex { get; set; } 
+        public PersonSex Sex { get; set; } 
         public DateOnly DateOfBirth { get; set; }
         public string? Phone { get; set; }
         public string? Email { get; set; }
