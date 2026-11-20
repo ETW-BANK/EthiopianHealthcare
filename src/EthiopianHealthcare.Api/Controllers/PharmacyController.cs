@@ -27,13 +27,8 @@ namespace EthiopianHealthcare.Api.Controllers
             if (result == null)
                 return NotFound(new { Message = $"Patient number '{patientNumber}' not found." });
 
-            if (result.ActivePrescriptions.Count == 0)
-                return Ok(new
-                {
-                    Message = "Patient found, but has no active prescriptions.",
-                    Patient = result.PatientName
-                });
-
+            // We removed the custom "no prescriptions" check. 
+            // It will now always return the Patient object with an empty array if there are no prescriptions.
             return Ok(result);
         }
     }

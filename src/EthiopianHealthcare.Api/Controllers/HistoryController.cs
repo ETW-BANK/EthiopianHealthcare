@@ -16,9 +16,12 @@ namespace EthiopianHealthcare.Api.Controllers
         }
 
         [HttpGet("{patientNumber}")]
-        public async Task<IActionResult> GetHistory(string patientNumber)
+        public async Task<IActionResult> GetHistory(
+     string patientNumber,
+     [FromQuery] int page = 1,
+     [FromQuery] int pageSize = 10)
         {
-            var history = await _historyService.GetHistoryByPatientNumberAsync(patientNumber);
+            var history = await _historyService.GetHistoryByPatientNumberAsync(patientNumber, page, pageSize);
 
             if (history == null)
                 return NotFound(new { Message = $"Patient number '{patientNumber}' not found." });

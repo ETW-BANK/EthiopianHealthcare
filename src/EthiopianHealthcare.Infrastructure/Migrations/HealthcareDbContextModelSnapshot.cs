@@ -56,6 +56,9 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Property<DateTime>("StartedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("FacilityId");
@@ -551,6 +554,44 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.ToTable("SuggestionItems");
                 });
 
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.VitalsRecord", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("BloodPressure")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("EncounterId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<int>("HeartRateBpm")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("RecordedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RecordedByNurseId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<double>("TemperatureCelsius")
+                        .HasColumnType("float");
+
+                    b.Property<double>("WeightKg")
+                        .HasColumnType("float");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EncounterId")
+                        .IsUnique();
+
+                    b.ToTable("VitalsRecords");
+                });
+
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>
                 {
                     b.HasOne("EthiopianHealthcare.Domain.Entities.Facility", "Facility")
@@ -698,9 +739,22 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Navigation("Suggestion");
                 });
 
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.VitalsRecord", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Encounter", "Encounter")
+                        .WithOne("Vitals")
+                        .HasForeignKey("EthiopianHealthcare.Domain.Entities.VitalsRecord", "EncounterId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Encounter");
+                });
+
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>
                 {
                     b.Navigation("Prescriptions");
+
+                    b.Navigation("Vitals");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Facility", b =>
