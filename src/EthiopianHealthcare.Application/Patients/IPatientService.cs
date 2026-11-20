@@ -21,7 +21,9 @@ namespace EthiopianHealthcare.Application.Patients
     public interface IPatientService
     {
         Task<string> RegisterPatientAsync(RegisterPatientRequest request, CancellationToken ct = default);
-
         Task<IssueNumberResponse> IssuePatientNumberAsync(string personId, string facilityId, CancellationToken ct = default);
+
+        // 👇 ADD THIS LINE 👇
+        Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default);
     }
 }

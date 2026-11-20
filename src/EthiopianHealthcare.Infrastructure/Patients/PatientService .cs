@@ -1,6 +1,7 @@
 ﻿using EthiopianHealthcare.Application.Numbering;
 using EthiopianHealthcare.Application.Patients;
 using EthiopianHealthcare.Domain.Entities;
+using EthiopianHealthcare.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 
@@ -110,6 +111,32 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             await _db.SaveChangesAsync(ct);
 
             return new IssueNumberResponse(number, person.Id);
+        }
+
+        public async Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default)
+        {
+            // 1. Find the patient's active patient number
+            var patientNumber = await _db.PatientNumbers
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct)
+                ?? throw new InvalidOperationException("Patient does not have a number at this facility.");
+
+            // 2. Create the Encounter
+            var encounter = new Domain.Entities.Encounter
+            {
+                Id = Guid.NewGuid().ToString(),
+                PersonId = personId,
+                FacilityId = facilityId,
+                PatientNumberId = patientNumber.Id,
+                StartedAt = DateTime.UtcNow,
+                Status = Domain.Enums.EncounterStatus.WaitingForTriage,
+                RecordedBy = "RECEPTIONIST",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.Encounters.Add(encounter);
+            await _db.SaveChangesAsync(ct);
+
+            return encounter.Id;
         }
     }
 }

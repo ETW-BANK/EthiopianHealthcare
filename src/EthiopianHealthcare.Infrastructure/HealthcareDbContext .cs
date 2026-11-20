@@ -23,9 +23,12 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<PrescriptionEvent> PrescriptionEvents => Set<PrescriptionEvent>();
         public DbSet<PatientNumberCounter> PatientNumberCounters => Set<PatientNumberCounter>();
         public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
+        public DbSet<VitalsRecord> VitalsRecords => Set<VitalsRecord>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
+
+
             // ── Person ─────────────────────────────────────────────────
             b.Entity<Person>(e =>
             {
@@ -129,6 +132,22 @@ namespace EthiopianHealthcare.Infrastructure
                     .OnDelete(DeleteBehavior.Restrict);
 
                 e.HasIndex(x => new { x.PersonId, x.StartedAt });
+
+            });
+
+            b.Entity<VitalsRecord>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                // 1-to-1 relationship with Encounter
+                e.HasOne(x => x.Encounter)
+                    .WithOne(en => en.Vitals)
+                    .HasForeignKey<VitalsRecord>(x => x.EncounterId)
+                    .OnDelete(DeleteBehavior.Cascade); // If an encounter is deleted, delete its vitals
+
+                // Make sure an encounter can only have ONE vitals record
+                e.HasIndex(x => x.EncounterId).IsUnique();
             });
 
             // ── Prescription ───────────────────────────────────────────

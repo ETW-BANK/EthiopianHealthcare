@@ -26,7 +26,7 @@ namespace EthiopianHealthcare.Api.Controllers
         }
 
         [HttpPost("{personId}/issue-number")]
-        [Authorize(Roles = "Doctor,Admin")] // Only clinical staff can issue numbers
+        [Authorize(Roles = "Doctor,Admin,Receptionist")]  // Only clinical staff can issue numbers
         public async Task<IActionResult> IssueNumber(string personId)
         {
             // Extract the facility ID from the Doctor's JWT token!
@@ -34,6 +34,17 @@ namespace EthiopianHealthcare.Api.Controllers
 
             var result = await _patientService.IssuePatientNumberAsync(personId, facilityId);
             return Ok(result);
+        }
+        [HttpPost("{personId}/start-visit")]
+        [Authorize(Roles = "Receptionist,Admin,Doctor")]
+        public async Task<IActionResult> StartVisit(string personId)
+        {
+            var facilityId = User.FindFirstValue("FacilityId")!;
+
+            // We will add a method to IPatientService to handle this
+            var encounterId = await _patientService.StartVisitAsync(personId, facilityId);
+
+            return Ok(new { Message = "Patient added to Triage Queue.", EncounterId = encounterId });
         }
     }
 }

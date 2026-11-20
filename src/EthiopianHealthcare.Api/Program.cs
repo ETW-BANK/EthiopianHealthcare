@@ -4,6 +4,7 @@ using EthiopianHealthcare.Application.Numbering;
 using EthiopianHealthcare.Application.Patients;
 using EthiopianHealthcare.Application.Pharmacy;
 using EthiopianHealthcare.Application.Prescriptions;
+using EthiopianHealthcare.Application.Triage;
 using EthiopianHealthcare.Infrastructure;
 using EthiopianHealthcare.Infrastructure.Auth;
 using EthiopianHealthcare.Infrastructure.History;
@@ -11,6 +12,7 @@ using EthiopianHealthcare.Infrastructure.Numbering;
 using EthiopianHealthcare.Infrastructure.Patients;
 using EthiopianHealthcare.Infrastructure.Pharmacy;
 using EthiopianHealthcare.Infrastructure.Prescription;
+using EthiopianHealthcare.Infrastructure.Triage;
 using FluentValidation;
 using FluentValidation.AspNetCore;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -59,8 +61,10 @@ builder.Services.AddHostedService<EthiopianHealthcare.Api.BackgroundJobs.Prescri
 builder.Services.AddScoped<IPharmacyLookupService, PharmacyLookupService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPatientService, PatientService>();
+builder.Services.AddScoped<IFaydaAuthService, FaydaAuthService>();
+ builder.Services.AddScoped<ITriageService, TriageService>();
 
-builder.Services.AddFluentValidationAutoValidation();
+    builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterPatientRequest>();
 
 var jwtSecret = builder.Configuration["JwtSettings:Secret"]!;
