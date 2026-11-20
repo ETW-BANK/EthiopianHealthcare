@@ -251,31 +251,42 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
-            // 1. Resolve the Patient Number to a PersonId
             var patientNumber = await _db.PatientNumbers
                 .FirstOrDefaultAsync(pn => pn.Number == request.PatientNumber, ct)
                 ?? throw new InvalidOperationException($"Patient number '{request.PatientNumber}' not found.");
 
-            // 2. Resolve the Facility
             var facility = await _db.Facilities
                 .FirstOrDefaultAsync(f => f.FacilityCode == request.FacilityCode, ct)
                 ?? throw new InvalidOperationException($"Facility '{request.FacilityCode}' not found.");
 
-            // 3. Create the Encounter
-            var encounter = new Domain.Entities.Encounter
-            {
-                Id = Guid.NewGuid().ToString(),
-                PersonId = patientNumber.PersonId,
-                FacilityId = facility.Id,
-                PatientNumberId = patientNumber.Id,
-                StartedAt = DateTime.UtcNow,
-                ClinicalSummary = request.ClinicalSummary,
-                RecordedBy = request.PrescriberId,
-                CreatedAt = DateTime.UtcNow
-            };
-            _db.Encounters.Add(encounter);
+            // Find the current active encounter for this patient to attach the prescription
+            var encounter = await _db.Encounters
+                .FirstOrDefaultAsync(e => e.PersonId == patientNumber.PersonId && e.Status != Domain.Enums.EncounterStatus.Completed, ct);
 
-            // 4. Create the Prescription
+            if (encounter == null)
+            {
+                // If no active encounter exists (e.g., from older data), create one
+                encounter = new Domain.Entities.Encounter
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    PersonId = patientNumber.PersonId,
+                    FacilityId = facility.Id,
+                    PatientNumberId = patientNumber.Id,
+                    StartedAt = DateTime.UtcNow,
+                    ClinicalSummary = request.ClinicalSummary,
+                    RecordedBy = request.PrescriberId,
+                    CreatedAt = DateTime.UtcNow
+                };
+                _db.Encounters.Add(encounter);
+            }
+            else
+            {
+                // Update the existing encounter with the clinical summary and complete it
+                encounter.ClinicalSummary = request.ClinicalSummary;
+                encounter.Status = Domain.Enums.EncounterStatus.Completed;
+                encounter.EndedAt = DateTime.UtcNow;
+            }
+
             var prescription = new Domain.Entities.Prescription
             {
                 Id = Guid.NewGuid().ToString(),
@@ -303,12 +314,11 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
             };
             _db.Prescriptions.Add(prescription);
 
-            // 5. Log the Event
             _db.PrescriptionEvents.Add(new Domain.Entities.PrescriptionEvent
             {
                 Id = Guid.NewGuid().ToString(),
                 PrescriptionId = prescription.Id,
-                FromStatus = null, // First state
+                FromStatus = null,
                 ToStatus = PrescriptionStatus.Active,
                 ActorType = PrescriptionActorType.Doctor,
                 ActorId = request.PrescriberId,

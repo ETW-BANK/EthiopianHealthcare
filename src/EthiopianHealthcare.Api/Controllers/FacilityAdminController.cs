@@ -1,0 +1,46 @@
+﻿using EthiopianHealthcare.Application.Admin;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using System.Security.Claims;
+
+namespace EthiopianHealthcare.Api.Controllers
+{
+    [ApiController]
+    [Route("api/[controller]")]
+    [Authorize(Roles = "FacilityAdmin")] // ONLY Facility Admins can access this!
+    public class FacilityAdminController : ControllerBase
+    {
+        private readonly IFacilityAdminService _adminService;
+
+        public FacilityAdminController(IFacilityAdminService adminService)
+        {
+            _adminService = adminService;
+        }
+
+        [HttpPost("staff")]
+        public async Task<IActionResult> InviteStaff([FromBody] InviteStaffRequest request)
+        {
+            // Extract FacilityId from the JWT so they can ONLY add staff to their own hospital
+            var facilityId = User.FindFirstValue("FacilityId")!;
+
+            var result = await _adminService.InviteStaffAsync(request, facilityId);
+
+            // In production, email this password to the staff member. For now, we return it so you can see it.
+            return Ok(new
+            {
+                Message = "Staff invited successfully.",
+                StaffId = result.StaffId,
+                TemporaryPassword = result.TemporaryPassword
+            });
+        }
+
+        [HttpGet("staff")]
+        public async Task<IActionResult> GetMyStaff()
+        {
+            var facilityId = User.FindFirstValue("FacilityId")!;
+            var staff = await _adminService.GetMyStaffAsync(facilityId);
+            return Ok(staff);
+        }
+    }
+}

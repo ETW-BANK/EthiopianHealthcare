@@ -34,6 +34,9 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("Diagnosis")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<DateTime?>("EndedAt")
                         .HasColumnType("datetime2");
 
@@ -130,6 +133,69 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Facilities");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.LabRequest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("EncounterId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedByDoctorId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TestName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("EncounterId");
+
+                    b.ToTable("LabRequests");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.LabResult", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("LabRequestId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ResultValue")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("UploadedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("UploadedByLabTechId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("LabRequestId")
+                        .IsUnique();
+
+                    b.ToTable("LabResults");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.PatientNumber", b =>
@@ -496,6 +562,9 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("MustChangePassword")
+                        .HasColumnType("bit");
+
                     b.Property<string>("PasswordHash")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -504,6 +573,9 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("Specialty")
+                        .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
 
@@ -617,6 +689,28 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Navigation("PatientNumber");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.LabRequest", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Encounter", "Encounter")
+                        .WithMany("LabRequests")
+                        .HasForeignKey("EncounterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Encounter");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.LabResult", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.LabRequest", "LabRequest")
+                        .WithOne("Result")
+                        .HasForeignKey("EthiopianHealthcare.Domain.Entities.LabResult", "LabRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("LabRequest");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.PatientNumber", b =>
@@ -752,6 +846,8 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>
                 {
+                    b.Navigation("LabRequests");
+
                     b.Navigation("Prescriptions");
 
                     b.Navigation("Vitals");
@@ -762,6 +858,11 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Navigation("Encounters");
 
                     b.Navigation("IssuedPatientNumbers");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.LabRequest", b =>
+                {
+                    b.Navigation("Result");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Person", b =>

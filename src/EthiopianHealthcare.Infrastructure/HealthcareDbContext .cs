@@ -1,6 +1,7 @@
 ﻿
 using EthiopianHealthcare.Domain.Entities;
 using EthiopianHealthcare.Domain.Enums;
+using Microsoft.AspNetCore.SignalR.Protocol;
 using Microsoft.EntityFrameworkCore;
 
 
@@ -24,6 +25,8 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<PatientNumberCounter> PatientNumberCounters => Set<PatientNumberCounter>();
         public DbSet<StaffMember> StaffMembers => Set<StaffMember>();
         public DbSet<VitalsRecord> VitalsRecords => Set<VitalsRecord>();
+        public DbSet<LabRequest> LabRequests => Set<LabRequest>();
+        public DbSet<LabResult> LabResults => Set<LabResult>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -245,6 +248,29 @@ namespace EthiopianHealthcare.Infrastructure
                 e.HasIndex(x => x.PrescriptionId)
                     .IsUnique()
                     .HasFilter($"\"ToStatus\" = {(int)PrescriptionStatus.Closed}");
+            });
+
+            // ── LabRequest & LabResult ─────────────────────────────────
+            b.Entity<LabRequest>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+
+                e.HasOne(x => x.Encounter)
+                    .WithMany(en => en.LabRequests)
+                    .HasForeignKey(x => x.EncounterId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                e.HasOne(x => x.Result)
+                    .WithOne(r => r.LabRequest)
+                    .HasForeignKey<LabResult>(r => r.LabRequestId)
+                    .OnDelete(DeleteBehavior.Cascade);
+            });
+
+            b.Entity<LabResult>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
             });
         }
     }

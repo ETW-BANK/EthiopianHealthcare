@@ -2,8 +2,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
-using System;
-using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
@@ -33,10 +31,14 @@ namespace EthiopianHealthcare.Infrastructure.Auth
             // 2. Verify the password (We are using BCrypt)
             // Note: For our SQL seeded data, the hash is "PLACEHOLDER_HASH". 
             // We will update the seed later, but for now, let's just accept "password123" for testing.
-            bool isPasswordValid = request.Password == "password123";
+            bool isPasswordValid = PasswordHasher.VerifyPassword(request.Password, user.PasswordHash);
             // In production, you will use: BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
 
-            if (!isPasswordValid) return null;
+            if (!isPasswordValid)
+            {
+                Console.WriteLine("--> API: Password invalid.");
+                return null;
+            }
 
             // 3. Generate the JWT Token
             var tokenHandler = new JwtSecurityTokenHandler();
@@ -68,8 +70,42 @@ namespace EthiopianHealthcare.Infrastructure.Auth
                 tokenHandler.WriteToken(token),
                 user.FullName,
                 user.Role,
-                user.Facility.FacilityCode
+                user.Facility.FacilityCode,
+                user.MustChangePassword
             );
+        }
+
+        // In AuthService.cs
+        public async Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default)
+        {
+            var user = await _db.StaffMembers.FindAsync(new object[] { userId }, ct);
+            if (user == null) return false;
+
+            // Verify current password
+            if (!PasswordHasher.VerifyPassword(currentPassword, user.PasswordHash))
+                return false;
+
+            // Update to new password
+            user.PasswordHash = PasswordHasher.HashPassword(newPassword);
+            user.MustChangePassword = false; // They have now set their own password
+
+            await _db.SaveChangesAsync(ct);
+            return true;
+        }
+
+        public async Task<string> GenerateTemporaryPasswordAsync(string staffId, CancellationToken ct = default)
+        {
+            var user = await _db.StaffMembers.FindAsync(new object[] { staffId }, ct)
+                ?? throw new InvalidOperationException("User not found.");
+
+            // Generate a secure temp password (e.g., "a1b2c3d4")
+            var tempPassword = Guid.NewGuid().ToString("N").Substring(0, 8);
+
+            user.PasswordHash = PasswordHasher.HashPassword(tempPassword);
+            user.MustChangePassword = true; // Force them to change it again
+
+            await _db.SaveChangesAsync(ct);
+            return tempPassword;
         }
     }
 }

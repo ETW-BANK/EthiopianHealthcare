@@ -10,10 +10,13 @@ namespace EthiopianHealthcare.Application.Auth
         string Token,
         string FullName,
         string Role,
-        string FacilityCode);
+        string FacilityCode, 
+        bool MustChangePassword);
 
     public interface IAuthService
     {
         Task<LoginResponse?> LoginAsync(LoginRequest request, CancellationToken ct = default);
+        Task<bool> ChangePasswordAsync(string userId, string currentPassword, string newPassword, CancellationToken ct = default);
+        Task<string> GenerateTemporaryPasswordAsync(string staffId, CancellationToken ct = default);
     }
 }
