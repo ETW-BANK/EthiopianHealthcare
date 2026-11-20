@@ -25,12 +25,14 @@ namespace EthiopianHealthcare.Domain.Entities
         // NEW: Clinical Status
         public EncounterStatus Status { get; set; } = EncounterStatus.WaitingForTriage;
         public string? ClinicalSummary { get; set; }
-
+        public string? Diagnosis { get; set; }
         public string RecordedBy { get; set; } = default!;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         // NEW: Navigation
         public VitalsRecord? Vitals { get; set; }
         public ICollection<Prescription> Prescriptions { get; set; } = new List<Prescription>();
+
+        public ICollection<LabRequest> LabRequests { get; set; } = new List<LabRequest>();
     }
 }

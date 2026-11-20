@@ -33,10 +33,14 @@ namespace EthiopianHealthcare.Infrastructure.Auth
             // 2. Verify the password (We are using BCrypt)
             // Note: For our SQL seeded data, the hash is "PLACEHOLDER_HASH". 
             // We will update the seed later, but for now, let's just accept "password123" for testing.
-            bool isPasswordValid = request.Password == "password123";
+            bool isPasswordValid = PasswordHasher.VerifyPassword(request.Password, user.PasswordHash);
             // In production, you will use: BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash);
 
-            if (!isPasswordValid) return null;
+            if (!isPasswordValid)
+            {
+                Console.WriteLine("--> API: Password invalid.");
+                return null;
+            }
 
             // 3. Generate the JWT Token
             var tokenHandler = new JwtSecurityTokenHandler();
