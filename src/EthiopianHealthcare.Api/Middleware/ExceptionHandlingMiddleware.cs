@@ -28,9 +28,14 @@ namespace EthiopianHealthcare.Api.Middleware
             }
             catch (Exception ex)
             {
-                // Everything else is a 500 Server Error
                 _logger.LogError(ex, "An unhandled exception occurred.");
-                await HandleExceptionAsync(context, HttpStatusCode.InternalServerError, "An internal server error occurred.");
+
+                // Temporarily return the real error to the frontend
+                var errorMessage = ex.Message;
+                if (ex.InnerException != null)
+                    errorMessage += " | Inner: " + ex.InnerException.Message;
+
+                await HandleExceptionAsync(context, HttpStatusCode.InternalServerError, errorMessage);
             }
         }
 

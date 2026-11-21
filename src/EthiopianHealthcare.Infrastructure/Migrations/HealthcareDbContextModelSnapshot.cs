@@ -28,6 +28,10 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("nvarchar(36)");
 
+                    b.Property<string>("AssignedDoctorId")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
                     b.Property<string>("ClinicalSummary")
                         .HasColumnType("nvarchar(max)");
 

@@ -27,6 +27,7 @@ namespace EthiopianHealthcare.Domain.Entities
         public string? ClinicalSummary { get; set; }
         public string? Diagnosis { get; set; }
         public string RecordedBy { get; set; } = default!;
+        public string? AssignedDoctorId { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
         // NEW: Navigation

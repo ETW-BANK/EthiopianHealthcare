@@ -1,9 +1,8 @@
 ﻿using EthiopianHealthcare.Domain.Enums;
 
+namespace EthiopianHealthcare.Application.Patients;
 
-namespace EthiopianHealthcare.Application.Patients
-{
-    public record RegisterPatientRequest(
+public record RegisterPatientRequest(
     string FullName,
     DateOnly DateOfBirth,
     PersonSex Sex,
@@ -13,17 +12,19 @@ namespace EthiopianHealthcare.Application.Patients
     string? Region
 );
 
-    public record IssueNumberResponse(
-        string PatientNumber, // e.g., HSP-BL01-00001-7
-        string PersonId
-    );
+public record IssueNumberResponse(
+    string PatientNumber,
+    string PersonId
+);
 
-    public interface IPatientService
-    {
-        Task<string> RegisterPatientAsync(RegisterPatientRequest request, CancellationToken ct = default);
-        Task<IssueNumberResponse> IssuePatientNumberAsync(string personId, string facilityId, CancellationToken ct = default);
+public interface IPatientService
+{
+    Task<string> RegisterPatientAsync(RegisterPatientRequest request, CancellationToken ct = default);
 
-        // 👇 ADD THIS LINE 👇
-        Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default);
-    }
+    Task<IssueNumberResponse> IssuePatientNumberAsync(string personId, string facilityId, CancellationToken ct = default);
+
+    // 👇 ADD THIS LINE 👇
+    Task<(string PersonId, string PatientNumber)> RegisterAndTriageAsync(RegisterPatientRequest request, string facilityId, CancellationToken ct = default);
+
+    Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default);
 }

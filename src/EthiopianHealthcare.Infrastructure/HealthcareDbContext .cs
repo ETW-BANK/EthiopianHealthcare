@@ -118,7 +118,7 @@ namespace EthiopianHealthcare.Infrastructure
             {
                 e.HasKey(x => x.Id);
                 e.Property(x => x.Id).HasMaxLength(36);
-
+                e.Property(x => x.AssignedDoctorId).HasMaxLength(36);
                 e.HasOne(x => x.Person)
                     .WithMany(p => p.Encounters)
                     .HasForeignKey(x => x.PersonId)
