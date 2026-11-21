@@ -35,11 +35,21 @@ namespace EthiopianHealthcare.Api.Controllers
                 .Include(e => e.LabRequests)
                     .ThenInclude(lr => lr.Result)
                 .Where(e => e.FacilityId == facilityId &&
-                           // Only show patients assigned to this doctor, OR unassigned
                            (e.AssignedDoctorId == doctorId || e.AssignedDoctorId == null) &&
-                           (e.Status == EncounterStatus.WaitingForDoctor || e.Status == EncounterStatus.ResultsReadyForDoctor))
+                           (
+                               // 1. Normal queue behavior: waiting for doctor
+                               e.Status == EncounterStatus.WaitingForDoctor ||
+                               e.Status == EncounterStatus.ResultsReadyForDoctor ||
+
+                               // 2. NEW: Keep them in the queue if they have a pending suggestion
+                               _db.PharmacySuggestions.Any(s =>
+                                   s.Prescription.PersonId == e.PersonId &&
+                                   s.Status == SuggestionStatus.Pending &&
+                                   s.Prescription.IssuingFacilityId == facilityId)
+                           ))
                 .Select(e => new {
                     EncounterId = e.Id,
+                    PersonId = e.PersonId,
                     PatientName = e.Person.FullName,
                     PatientNumber = e.PatientNumber.Number,
                     Status = e.Status,
@@ -59,7 +69,9 @@ namespace EthiopianHealthcare.Api.Controllers
                         Result = lr.Result != null ? lr.Result.ResultValue : "Pending"
                     }).ToList()
                 })
-                .ToListAsync(); // <-- This should now work perfectly
+                // Order by status first, then by date (so completed/suggested patients go to bottom)
+                .OrderBy(x => x.Status)
+                .ToListAsync();
 
             return Ok(queue);
         }
@@ -72,9 +84,14 @@ namespace EthiopianHealthcare.Api.Controllers
             var encounter = await _db.Encounters.FindAsync(encounterId)
                 ?? throw new InvalidOperationException("Encounter not found.");
 
-            // Allow ordering labs if they are waiting for the doctor OR waiting for lab results (to add more tests)
-            if (encounter.Status != EncounterStatus.WaitingForDoctor && encounter.Status != EncounterStatus.ResultsReadyForDoctor)
+            // UPDATED: Allow ordering labs even if the encounter was previously completed 
+            // (e.g., if the doctor is reviewing a pharmacy suggestion and needs a new test).
+            if (encounter.Status != EncounterStatus.WaitingForDoctor &&
+                encounter.Status != EncounterStatus.ResultsReadyForDoctor &&
+                encounter.Status != EncounterStatus.Completed)
+            {
                 throw new InvalidOperationException("Patient is not ready for lab orders.");
+            }
 
             if (testNames == null || testNames.Count == 0)
                 throw new InvalidOperationException("No lab tests provided.");
@@ -96,12 +113,20 @@ namespace EthiopianHealthcare.Api.Controllers
                 _db.LabRequests.Add(labRequest);
             }
 
-            // Move the patient to the lab queue
+            // Move the patient back to the lab queue (waiting for results)
             encounter.Status = EncounterStatus.WaitingForLab;
+
+            // If the encounter was already completed, remove the end time so it becomes active again
+            if (encounter.EndedAt.HasValue)
+            {
+                encounter.EndedAt = null;
+            }
+
             await _db.SaveChangesAsync();
 
             return Ok(new { Message = "Lab tests ordered successfully." });
         }
+
         [HttpPost("{encounterId}/notes")]
         public async Task<IActionResult> UpdateNotes(string encounterId, [FromBody] UpdateClinicalNotesRequest request)
         {
@@ -119,20 +144,31 @@ namespace EthiopianHealthcare.Api.Controllers
         {
             var facilityId = User.FindFirstValue("FacilityId")!;
 
-            // Fetch suggestions that are pending and belong to prescriptions issued at this facility
             var suggestions = await _db.PharmacySuggestions
                 .AsNoTracking()
                 .Include(s => s.Prescription)
                     .ThenInclude(p => p.Person)
+                .Include(s => s.Prescription)
+                    .ThenInclude(p => p.Items)
                 .Include(s => s.ProposedItems)
                 .Include(s => s.PharmacyFacility)
-                .Where(s => s.Status == SuggestionStatus.Pending && s.Prescription.IssuingFacilityId == facilityId)
+                .Where(s => s.Status == SuggestionStatus.Pending &&
+                            s.Prescription.IssuingFacilityId == facilityId)
+                .OrderBy(s => s.SuggestedAt)
                 .Select(s => new
                 {
                     SuggestionId = s.Id,
                     PrescriptionId = s.PrescriptionId,
+                    PersonId = s.Prescription.PersonId, // THIS IS THE CRITICAL FIX
                     PatientName = s.Prescription.Person.FullName,
-                    OriginalDrugs = s.Prescription.Items.Where(i => i.Version == s.Prescription.Version).Select(i => i.DrugName).ToList(),
+                    PatientNumber = s.Prescription.Person.PatientNumbers
+                                        .OrderByDescending(pn => pn.IssuedAt)
+                                        .Select(pn => pn.Number)
+                                        .FirstOrDefault(),
+                    OriginalDrugs = s.Prescription.Items
+                                        .Where(i => i.Version == s.Prescription.Version)
+                                        .Select(i => i.DrugName)
+                                        .ToList(),
                     SuggestedDrugs = s.ProposedItems.Select(i => i.DrugName).ToList(),
                     Reason = s.Reason,
                     PharmacyName = s.PharmacyFacility.Name,
