@@ -26,14 +26,13 @@ public class PatientHistoryService : IPatientHistoryService
     public async Task<PatientHistoryDto?> GetHistoryByPersonIdAsync(
         string personId, int pageNumber, int pageSize, CancellationToken ct = default)
     {
-        // 1. Fetch Person
         var person = await _db.Persons
             .AsNoTracking()
             .FirstOrDefaultAsync(p => p.Id == personId, ct);
 
         if (person == null) return null;
 
-        // 2. Fetch Encounters with Vitals and Labs
+        // ── Paged: Encounters ────────────────────────────────────
         var encounters = await _db.Encounters
             .AsNoTracking()
             .Include(e => e.Facility)
@@ -49,6 +48,7 @@ public class PatientHistoryService : IPatientHistoryService
                 e.Facility.FacilityCode,
                 e.Facility.Name,
                 e.StartedAt,
+                e.Status.ToString(),          // ← requires Status on DTO
                 e.ClinicalSummary,
                 e.Diagnosis,
                 e.Vitals != null ? new VitalsDto(
@@ -65,7 +65,7 @@ public class PatientHistoryService : IPatientHistoryService
             ))
             .ToListAsync(ct);
 
-        // 3. Fetch Prescriptions (This is the part that was missing)
+        // ── Unpaged: ALL prescriptions (full medication history) ──
         var prescriptions = await _db.Prescriptions
             .AsNoTracking()
             .Include(p => p.IssuingFacility)
@@ -73,11 +73,8 @@ public class PatientHistoryService : IPatientHistoryService
             .Include(p => p.Events)
             .Where(p => p.PersonId == personId)
             .OrderByDescending(p => p.PrescribedAt)
-            .Skip((pageNumber - 1) * pageSize)
-            .Take(pageSize)
             .ToListAsync(ct);
 
-        // 4. Map Prescriptions
         var rxDtos = prescriptions.Select(rx => new PrescriptionHistoryDto(
             rx.Id,
             rx.IssuingFacility.FacilityCode,
@@ -87,7 +84,13 @@ public class PatientHistoryService : IPatientHistoryService
             rx.Version,
             rx.Items
                 .Where(i => i.Version == rx.Version)
-                .Select(i => new PrescriptionItemDto(i.DrugName, i.Dose, i.Frequency, i.Quantity))
+                .Select(i => new PrescriptionItemDto(
+                    i.DrugName,
+                    i.Dose,
+                    i.Frequency,
+                    i.Quantity,
+                    i.IsSubstitution          // ← requires IsSubstitution on DTO
+                ))
                 .ToList(),
             rx.Events
                 .OrderBy(e => e.OccurredAt)
