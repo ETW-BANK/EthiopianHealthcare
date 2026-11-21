@@ -1,4 +1,5 @@
 ﻿using EthiopianHealthcare.Application.Auth;
+using EthiopianHealthcare.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
@@ -52,7 +53,8 @@ namespace EthiopianHealthcare.Infrastructure.Auth
             new(ClaimTypes.Email, user.Email),
             new(ClaimTypes.Role, user.Role),
             new("FacilityId", user.FacilityId),
-            new("FacilityCode", user.Facility.FacilityCode)
+            new("FacilityCode", user.Facility.FacilityCode),
+             new Claim("FacilityName", user.Facility.Name ?? "")
         };
 
             var tokenDescriptor = new SecurityTokenDescriptor
@@ -71,7 +73,8 @@ namespace EthiopianHealthcare.Infrastructure.Auth
                 user.FullName,
                 user.Role,
                 user.Facility.FacilityCode,
-                user.MustChangePassword
+                user.MustChangePassword,
+                user.Facility?.Name
             );
         }
 

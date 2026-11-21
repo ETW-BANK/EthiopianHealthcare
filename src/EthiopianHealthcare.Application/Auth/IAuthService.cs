@@ -11,7 +11,8 @@ namespace EthiopianHealthcare.Application.Auth
         string FullName,
         string Role,
         string FacilityCode, 
-        bool MustChangePassword);
+        bool MustChangePassword,
+        string? FacilityName);
 
     public interface IAuthService
     {
