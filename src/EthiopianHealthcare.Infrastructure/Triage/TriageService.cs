@@ -14,7 +14,6 @@ namespace EthiopianHealthcare.Infrastructure.Triage
 
         public async Task<List<TriageQueueDto>> GetTriageQueueAsync(string facilityId, CancellationToken ct = default)
         {
-            // Get all encounters waiting for triage at this facility
             return await _db.Encounters
                 .AsNoTracking()
                 .Include(e => e.Person)
@@ -48,12 +47,14 @@ namespace EthiopianHealthcare.Infrastructure.Triage
                 WeightKg = request.WeightKg,
                 HeartRateBpm = request.HeartRateBpm,
                 RecordedByNurseId = nurseId,
-                RecordedAt = DateTime.UtcNow
+                RecordedAt = DateTime.UtcNow,
+
             };
 
             _db.VitalsRecords.Add(vitals);
 
             // 2. Move the encounter to the Doctor's queue
+            encounter.Status = EncounterStatus.WaitingForDoctor;
             encounter.Status = EncounterStatus.WaitingForDoctor;
 
             await _db.SaveChangesAsync(ct);

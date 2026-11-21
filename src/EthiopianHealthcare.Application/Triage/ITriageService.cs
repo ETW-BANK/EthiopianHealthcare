@@ -9,7 +9,8 @@ namespace EthiopianHealthcare.Application.Triage
     string BloodPressure,
     double TemperatureCelsius,
     double WeightKg,
-    int HeartRateBpm
+    int HeartRateBpm,
+     string? AssignedDoctorId
 );
 
     public record TriageQueueDto(

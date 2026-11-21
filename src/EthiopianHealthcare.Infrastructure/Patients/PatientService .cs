@@ -4,7 +4,6 @@ using EthiopianHealthcare.Domain.Entities;
 using EthiopianHealthcare.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
-
 namespace EthiopianHealthcare.Infrastructure.Patients
 {
     public class PatientService : IPatientService
@@ -18,25 +17,24 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             _sequenceProvider = sequenceProvider;
         }
 
+        // 👇 THIS WAS MISSING 👇
         public async Task<string> RegisterPatientAsync(RegisterPatientRequest request, CancellationToken ct = default)
         {
-            // 1. Exact Match on Fayda
+            // Exact Match on Fayda
             if (!string.IsNullOrWhiteSpace(request.FaydaId))
             {
                 var exactFayda = await _db.Persons.FirstOrDefaultAsync(p => p.FaydaId == request.FaydaId, ct);
                 if (exactFayda != null) return exactFayda.Id;
             }
 
-            // 2. Exact Match on Passport
+            // Exact Match on Passport
             if (!string.IsNullOrWhiteSpace(request.PassportNo))
             {
                 var exactPassport = await _db.Persons.FirstOrDefaultAsync(p => p.PassportNo == request.PassportNo, ct);
                 if (exactPassport != null) return exactPassport.Id;
             }
 
-            // 3. Fuzzy Match on Name + DOB (The Safety Net)
-            // We check if a person exists with the same Date of Birth, 
-            // and a very similar name (using a simple Contains check for now).
+            // Fuzzy Match on Name + DOB
             var nameToCheck = request.FullName.Trim().ToLower();
             var possibleDuplicate = await _db.Persons
                 .FirstOrDefaultAsync(p =>
@@ -45,14 +43,12 @@ namespace EthiopianHealthcare.Infrastructure.Patients
 
             if (possibleDuplicate != null)
             {
-                // 🚨 In a real system, you don't silently merge. You throw an error 
-                // and force the receptionist to verify the patient's identity!
                 throw new InvalidOperationException(
                     $"A patient with a similar name ({possibleDuplicate.FullName}) and the exact same Date of Birth already exists. " +
                     $"Person ID: {possibleDuplicate.Id}. Please verify if this is the same person.");
             }
 
-            // 4. Create a brand new person
+            // Create new Person
             var person = new Person
             {
                 Id = Guid.NewGuid().ToString(),
@@ -64,13 +60,80 @@ namespace EthiopianHealthcare.Infrastructure.Patients
                 Phone = request.Phone,
                 Region = request.Region,
                 CreatedAt = DateTime.UtcNow,
-                CreatedBy = "SYSTEM"
+                CreatedBy = "RECEPTIONIST"
             };
 
             _db.Persons.Add(person);
             await _db.SaveChangesAsync(ct);
 
             return person.Id;
+        }
+        // 👆 END OF MISSING METHOD 👆
+
+        public async Task<(string PersonId, string PatientNumber)> RegisterAndTriageAsync(
+            RegisterPatientRequest request, string facilityId, CancellationToken ct = default)
+        {
+            await using var tx = await _db.Database.BeginTransactionAsync(ct);
+
+            // 1. Register the Person
+            var personId = await RegisterPatientAsync(request, ct);
+
+            // 2. Get the Facility
+            var facility = await _db.Facilities.FindAsync(new object[] { facilityId }, ct)
+                ?? throw new InvalidOperationException("Facility not found.");
+
+            // 3. Check if they already have a number at this facility
+            var existingNumber = await _db.PatientNumbers
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct);
+
+            string patientNumberStr;
+            string patientNumberId;
+
+            if (existingNumber != null)
+            {
+                patientNumberStr = existingNumber.Number;
+                patientNumberId = existingNumber.Id;
+            }
+            else
+            {
+                // 4. Generate a new number
+                var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
+                var prefix = facility.Type == Domain.Enums.FacilityType.Hospital ? "HSP" : "HLC";
+                patientNumberStr = $"{prefix}-{facility.FacilityCode}-{sequence:D5}";
+
+                var patientNumber = new Domain.Entities.PatientNumber
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    Number = patientNumberStr,
+                    PersonId = personId,
+                    IssuingFacilityId = facility.Id,
+                    IssuingFacilityCode = facility.FacilityCode,
+                    Sequence = (int)sequence,
+                    IssuedAt = DateTime.UtcNow,
+                    IsActive = true
+                };
+                _db.PatientNumbers.Add(patientNumber);
+                patientNumberId = patientNumber.Id;
+            }
+
+            // 5. Create the Encounter
+            var encounter = new Domain.Entities.Encounter
+            {
+                Id = Guid.NewGuid().ToString(),
+                PersonId = personId,
+                FacilityId = facilityId,
+                PatientNumberId = patientNumberId,
+                StartedAt = DateTime.UtcNow,
+                Status = Domain.Enums.EncounterStatus.WaitingForTriage,
+                RecordedBy = "RECEPTIONIST",
+                CreatedAt = DateTime.UtcNow
+            };
+
+            _db.Encounters.Add(encounter);
+            await _db.SaveChangesAsync(ct);
+            await tx.CommitAsync(ct);
+
+            return (personId, patientNumberStr);
         }
 
         public async Task<IssueNumberResponse> IssuePatientNumberAsync(string personId, string facilityId, CancellationToken ct = default)
@@ -84,17 +147,10 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             if (facility.Type == Domain.Enums.FacilityType.Pharmacy)
                 throw new InvalidOperationException("Pharmacies cannot issue patient numbers.");
 
-            // 1. Get the next sequence number for this facility (e.g., 1)
             var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
-
-            // 2. Format the number (e.g., HSP-BL01-00001-7)
-            // (Using the Luhn logic we defined earlier. For simplicity here, I'll append the sequence)
             string prefix = facility.Type == Domain.Enums.FacilityType.Hospital ? "HSP" : "HLC";
             string number = $"{prefix}-{facility.FacilityCode}-{sequence:D5}";
 
-            // Note: You can re-add your Luhn check-digit logic here later if you wish.
-
-            // 3. Save to database
             var patientNumber = new PatientNumber
             {
                 Id = Guid.NewGuid().ToString(),
@@ -115,12 +171,10 @@ namespace EthiopianHealthcare.Infrastructure.Patients
 
         public async Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default)
         {
-            // 1. Find the patient's active patient number
             var patientNumber = await _db.PatientNumbers
                 .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct)
                 ?? throw new InvalidOperationException("Patient does not have a number at this facility.");
 
-            // 2. Create the Encounter
             var encounter = new Domain.Entities.Encounter
             {
                 Id = Guid.NewGuid().ToString(),
