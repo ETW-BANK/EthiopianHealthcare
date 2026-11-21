@@ -7,6 +7,8 @@ using EthiopianHealthcare.Application.Patients;
 using EthiopianHealthcare.Application.Pharmacy;
 using EthiopianHealthcare.Application.Prescriptions;
 using EthiopianHealthcare.Application.Triage;
+using EthiopianHealthcare.Domain.Entities;
+using EthiopianHealthcare.Domain.Enums;
 using EthiopianHealthcare.Infrastructure;
 using EthiopianHealthcare.Infrastructure.Admin;
 using EthiopianHealthcare.Infrastructure.Auth;
@@ -50,7 +52,7 @@ builder.Services.AddCors(options =>
 {
     options.AddPolicy("AllowFrontend", policy =>
     {
-        policy.WithOrigins("http://localhost:3000", "http://localhost:5173", "http://localhost:5174") // React/Angular/Vite default ports
+        policy.WithOrigins("http://localhost", "http://localhost:3000", "http://localhost:5173", "http://localhost:5174") // React/Angular/Vite default ports
               .AllowAnyHeader()
               .AllowAnyMethod();
     });
@@ -60,9 +62,12 @@ builder.Services.AddCors(options =>
 builder.Services.AddScoped<IPatientSequenceProvider, SqlServerPatientSequenceProvider>();
 builder.Services.AddScoped<IPrescriptionService, PrescriptionService>();
 builder.Services.AddScoped<IPatientHistoryService, PatientHistoryService>();
-builder.Services.AddScoped<IPrescriptionExpiryService, PrescriptionExpiryService>();    
-builder.Services.AddHostedService<EthiopianHealthcare.Api.BackgroundJobs.PrescriptionExpiryWorker>();
-builder.Services.AddScoped<IPharmacyLookupService, PharmacyLookupService>();
+builder.Services.AddScoped<IPrescriptionExpiryService, PrescriptionExpiryService>();
+    if (!EF.IsDesignTime)
+    {
+        builder.Services.AddHostedService<EthiopianHealthcare.Api.BackgroundJobs.PrescriptionExpiryWorker>();
+    }
+    builder.Services.AddScoped<IPharmacyLookupService, PharmacyLookupService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IPatientService, PatientService>();
 builder.Services.AddScoped<IFaydaAuthService, FaydaAuthService>();
@@ -138,8 +143,69 @@ builder.Services.AddOpenApi(options =>
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddOpenApi(); // Native .NET 9/10 OpenAPI support
+
 var app = builder.Build();
-app.UseMiddleware<EthiopianHealthcare.Api.Middleware.ExceptionHandlingMiddleware>();
+
+    // --- DATABASE SEEDER (Create Super Admin) ---
+    // --- DATABASE SEEDER (Create System Super Admin) ---
+    using (var scope = app.Services.CreateScope())
+    {
+        var db = scope.ServiceProvider.GetRequiredService<HealthcareDbContext>();
+
+        try
+        {
+            if (!db.StaffMembers.Any())
+            {
+                Log.Information("Seeding database: No users found. Creating System Super Admin...");
+
+                // 1. Create the default Facility (with the required CreatedBy field)
+                var defaultFacility = new Facility
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    FacilityCode = "HQ-001",
+                    Name = "Ministry of Health HQ",
+                    Type = FacilityType.Hospital,
+                    Region = "Addis Ababa",
+                    CreatedAt = DateTime.UtcNow,
+                    CreatedBy = "System", // <--- FIX: Added this line
+                    IsActive = true       // <--- In case this is also required
+                };
+                db.Facilities.Add(defaultFacility);
+
+                // 2. Create the Super Admin
+                var superAdmin = new StaffMember
+                {
+                    Id = Guid.NewGuid().ToString(),
+                    Email = "superadmin@health.et",
+                    FullName = "System Super Admin",
+                    Role = "Admin",
+                    FacilityId = defaultFacility.Id,
+                    IsActive = true,
+                    MustChangePassword = false,
+                    PasswordHash = BCrypt.Net.BCrypt.HashPassword("SuperAdmin123!")
+                };
+
+                db.StaffMembers.Add(superAdmin);
+                db.SaveChanges();
+
+                Log.Information("✅ System Super Admin created! Email: superadmin@health.et / Password: SuperAdmin123!");
+            }
+            else
+            {
+                Log.Information("Database already contains users. Skipping seeder.");
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Error(ex, "❌ AN ERROR OCCURRED WHILE SEEDING THE DATABASE.");
+        }
+    }
+    // --- END SEEDER ---
+    // --- END SEEDER ---
+
+
+
+    app.UseMiddleware<EthiopianHealthcare.Api.Middleware.ExceptionHandlingMiddleware>();
 // 4. Configure the HTTP request pipeline
 if (app.Environment.IsDevelopment())
 {
