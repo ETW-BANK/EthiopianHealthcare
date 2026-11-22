@@ -55,7 +55,7 @@ namespace EthiopianHealthcare.Infrastructure.Admin
             {
                 Id = Guid.NewGuid().ToString(),
                 FacilityCode = finalCode,
-                Name = request.Name,
+                Name = request.Name.ToUpper(),
                 Type = request.Type,
                 Region = request.Region,
                 IsActive = true,

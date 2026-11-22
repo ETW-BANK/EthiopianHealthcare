@@ -3,12 +3,9 @@
 
 namespace EthiopianHealthcare.Domain.Entities
 {
-    // <summary>
+    /// <summary>
     /// The national person record. Every patient, at every hospital,
     /// in every pharmacy, resolves to exactly one Person.
-    ///
-    /// Id is internal (ULID / Guid v7) and NEVER changes.
-    /// Fayda, passport, kebele ID are optional linking attributes.
     /// </summary>
     public class Person
     {
@@ -19,11 +16,12 @@ namespace EthiopianHealthcare.Domain.Entities
         public string? PassportNo { get; set; }
         public string? KebeleId { get; set; }
         public string? RefugeeId { get; set; }
+        public string? DriverLicenseNo { get; set; }   // <--- ADDED
 
         // ── Core demographics ──
         public string FullName { get; set; } = default!;
         public string? FullNameAmharic { get; set; }
-        public PersonSex Sex { get; set; } 
+        public PersonSex Sex { get; set; }
         public DateOnly DateOfBirth { get; set; }
         public string? Phone { get; set; }
         public string? Email { get; set; }

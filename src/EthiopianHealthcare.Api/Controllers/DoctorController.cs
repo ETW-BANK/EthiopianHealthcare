@@ -34,14 +34,11 @@ namespace EthiopianHealthcare.Api.Controllers
                 .Include(e => e.Vitals)
                 .Include(e => e.LabRequests)
                     .ThenInclude(lr => lr.Result)
-                .Where(e => e.FacilityId == facilityId &&
-                           (e.AssignedDoctorId == doctorId || e.AssignedDoctorId == null) &&
+                 .Where(e => e.FacilityId == facilityId &&
+                           e.AssignedDoctorId == doctorId && // <--- STRICT CHECK
                            (
-                               // 1. Normal queue behavior: waiting for doctor
                                e.Status == EncounterStatus.WaitingForDoctor ||
                                e.Status == EncounterStatus.ResultsReadyForDoctor ||
-
-                               // 2. NEW: Keep them in the queue if they have a pending suggestion
                                _db.PharmacySuggestions.Any(s =>
                                    s.Prescription.PersonId == e.PersonId &&
                                    s.Status == SuggestionStatus.Pending &&

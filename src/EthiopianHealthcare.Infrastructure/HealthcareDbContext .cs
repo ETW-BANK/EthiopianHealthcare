@@ -56,7 +56,9 @@ namespace EthiopianHealthcare.Infrastructure
                 e.HasIndex(x => x.RefugeeId)
                     .IsUnique()
                     .HasFilter("\"RefugeeId\" IS NOT NULL");
-
+                e.HasIndex(x => x.DriverLicenseNo)
+    .IsUnique()
+    .HasFilter("\"DriverLicenseNo\" IS NOT NULL");
                 // Dedup lookup
                 e.HasIndex(x => new { x.FullName, x.DateOfBirth });
             });

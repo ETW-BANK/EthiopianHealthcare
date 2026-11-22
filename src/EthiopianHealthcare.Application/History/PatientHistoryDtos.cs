@@ -1,6 +1,5 @@
 ﻿using EthiopianHealthcare.Domain.Enums;
 
-
 namespace EthiopianHealthcare.Application.History
 {
     public record PatientHistoryDto(
@@ -16,10 +15,11 @@ namespace EthiopianHealthcare.Application.History
         string FacilityCode,
         string FacilityName,
         DateTime StartedAt,
+        string Status,                 // <--- ADDED THIS
         string? ClinicalSummary,
-        string? Diagnosis,            // NEW
-        VitalsDto? Vitals,            // NEW
-        List<LabResultDto> LabResults // NEW
+        string? Diagnosis,
+        VitalsDto? Vitals,
+        List<LabResultDto> LabResults
     );
 
     public record VitalsDto(
@@ -50,7 +50,8 @@ namespace EthiopianHealthcare.Application.History
         string DrugName,
         string Dose,
         string Frequency,
-        int Quantity
+        int Quantity,
+        bool IsSubstitution             // <--- ADDED THIS
     );
 
     public record PrescriptionTimelineEventDto(

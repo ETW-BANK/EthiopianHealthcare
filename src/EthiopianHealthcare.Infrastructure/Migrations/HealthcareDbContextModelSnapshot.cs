@@ -280,6 +280,9 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Property<DateOnly>("DateOfBirth")
                         .HasColumnType("date");
 
+                    b.Property<string>("DriverLicenseNo")
+                        .HasColumnType("nvarchar(450)");
+
                     b.Property<string>("Email")
                         .HasColumnType("nvarchar(max)");
 
@@ -328,6 +331,10 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .HasColumnType("nvarchar(max)");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("DriverLicenseNo")
+                        .IsUnique()
+                        .HasFilter("\"DriverLicenseNo\" IS NOT NULL");
 
                     b.HasIndex("FaydaId")
                         .IsUnique()
