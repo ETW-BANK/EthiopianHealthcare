@@ -47,14 +47,13 @@ namespace EthiopianHealthcare.Infrastructure.Triage
                 WeightKg = request.WeightKg,
                 HeartRateBpm = request.HeartRateBpm,
                 RecordedByNurseId = nurseId,
-                RecordedAt = DateTime.UtcNow,
-
+                RecordedAt = DateTime.UtcNow
             };
 
             _db.VitalsRecords.Add(vitals);
 
-            // 2. Move the encounter to the Doctor's queue
-            encounter.Status = EncounterStatus.WaitingForDoctor;
+            // 2. Assign the Doctor and Move the encounter to the Doctor's queue
+            encounter.AssignedDoctorId = request.AssignedDoctorId; // <--- FIX: SAVE THE DOCTOR ID
             encounter.Status = EncounterStatus.WaitingForDoctor;
 
             await _db.SaveChangesAsync(ct);
