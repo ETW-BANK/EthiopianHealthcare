@@ -643,15 +643,38 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .HasMaxLength(36)
                         .HasColumnType("nvarchar(36)");
 
+                    b.Property<double?>("BloodGlucose")
+                        .HasColumnType("float");
+
                     b.Property<string>("BloodPressure")
-                        .IsRequired()
                         .HasColumnType("nvarchar(max)");
+
+                    b.Property<double?>("Bmi")
+                        .HasColumnType("float");
 
                     b.Property<string>("EncounterId")
                         .IsRequired()
                         .HasColumnType("nvarchar(36)");
 
-                    b.Property<int>("HeartRateBpm")
+                    b.Property<double?>("HeadCircumferenceCm")
+                        .HasColumnType("float");
+
+                    b.Property<int?>("HeartRateBpm")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("HeightCm")
+                        .HasColumnType("float");
+
+                    b.Property<string>("OrthostaticVitals")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("OxygenSaturation")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PainLevel")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("PeakFlow")
                         .HasColumnType("int");
 
                     b.Property<DateTime>("RecordedAt")
@@ -661,10 +684,13 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
-                    b.Property<double>("TemperatureCelsius")
+                    b.Property<int?>("RespiratoryRate")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("TemperatureCelsius")
                         .HasColumnType("float");
 
-                    b.Property<double>("WeightKg")
+                    b.Property<double?>("WeightKg")
                         .HasColumnType("float");
 
                     b.HasKey("Id");

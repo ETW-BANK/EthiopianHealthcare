@@ -23,11 +23,20 @@ namespace EthiopianHealthcare.Application.History
     );
 
     public record VitalsDto(
-        string BloodPressure,
-        double TemperatureCelsius,
-        double WeightKg,
-        int HeartRateBpm
-    );
+      string? BloodPressure,
+      double? TemperatureCelsius,
+      double? WeightKg,
+      int? HeartRateBpm,
+      int? RespiratoryRate,
+      int? OxygenSaturation,
+      int? PainLevel,
+      double? HeightCm,
+      double? Bmi,
+      double? BloodGlucose,
+      string? OrthostaticVitals,
+      int? PeakFlow,
+      double? HeadCircumferenceCm
+  );
 
     public record LabResultDto(
         string TestName,

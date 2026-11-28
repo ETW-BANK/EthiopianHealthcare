@@ -1,16 +1,22 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
+﻿
 namespace EthiopianHealthcare.Application.Triage
 {
     public record RecordVitalsRequest(
-    string EncounterId,
-    string BloodPressure,
-    double TemperatureCelsius,
-    double WeightKg,
-    int HeartRateBpm,
-     string? AssignedDoctorId
+ string EncounterId,
+    string AssignedDoctorId,
+    string? BloodPressure,
+    int? HeartRateBpm,
+    int? RespiratoryRate,
+    double? TemperatureCelsius,
+    int? OxygenSaturation,
+    int? PainLevel,
+    double? HeightCm,
+    double? WeightKg,
+    double? Bmi,
+    double? BloodGlucose,
+    string? OrthostaticVitals,
+    int? PeakFlow,
+    double? HeadCircumferenceCm
 );
 
     public record TriageQueueDto(

@@ -23,5 +23,7 @@ namespace EthiopianHealthcare.Application.Admin
 
         // ADD THIS
         Task DeactivateStaffAsync(string staffId, string facilityId, string callerId, CancellationToken ct = default);
+
+        Task UpdateStaffAsync(string staffId, string facilityId, string fullName, string role, string? specialty, CancellationToken ct = default);
     }
 }
