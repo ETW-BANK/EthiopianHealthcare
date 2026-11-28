@@ -1,7 +1,9 @@
-﻿using EthiopianHealthcare.Application.Patients;
+﻿using EthiopianHealthcare.Api.Hubs;
+using EthiopianHealthcare.Application.Patients;
 using EthiopianHealthcare.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -14,11 +16,13 @@ namespace EthiopianHealthcare.Api.Controllers
     {
         private readonly IPatientService _patientService;
         private readonly HealthcareDbContext _db;
+        private readonly IHubContext<NotificationHub> _hubContext; // ADD
         public record RegisterRequestWrapper(RegisterPatientRequest Patient, bool ForceRegister);
-        public PatientsController(IPatientService patientService, HealthcareDbContext db)
+        public PatientsController(IPatientService patientService, HealthcareDbContext db, IHubContext<NotificationHub> hubContext)
         {
             _patientService = patientService;
             _db = db;
+            _hubContext = hubContext;
         }
 
         [HttpPost]
@@ -28,6 +32,8 @@ namespace EthiopianHealthcare.Api.Controllers
 
             // This will now compile perfectly
             var result = await _patientService.RegisterAndTriageAsync(wrapper.Patient, wrapper.ForceRegister, facilityId);
+
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
 
             return Ok(new
             {
@@ -52,6 +58,8 @@ namespace EthiopianHealthcare.Api.Controllers
         {
             var facilityId = User.FindFirstValue("FacilityId")!;
             var encounterId = await _patientService.StartVisitAsync(personId, facilityId);
+
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
             return Ok(new { Message = "Patient added to Triage Queue.", EncounterId = encounterId });
         }
 
@@ -107,6 +115,7 @@ namespace EthiopianHealthcare.Api.Controllers
         {
             var facilityId = User.FindFirstValue("FacilityId")!;
             var encounterId = await _patientService.StartVisitAsync(personId, facilityId);
+
             return Ok(new { Message = "Patient added to Triage Queue.", EncounterId = encounterId });
         }
     }

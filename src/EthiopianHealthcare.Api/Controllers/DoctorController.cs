@@ -1,8 +1,10 @@
-﻿using EthiopianHealthcare.Domain.Entities;
+﻿using EthiopianHealthcare.Api.Hubs;
+using EthiopianHealthcare.Domain.Entities;
 using EthiopianHealthcare.Domain.Enums;
 using EthiopianHealthcare.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -18,8 +20,12 @@ namespace EthiopianHealthcare.Api.Controllers
     public class DoctorController : ControllerBase
     {
         private readonly HealthcareDbContext _db;
-
-        public DoctorController(HealthcareDbContext db) => _db = db;
+        private readonly IHubContext<NotificationHub> _hubContext;
+        public DoctorController(HealthcareDbContext db, IHubContext<NotificationHub> hubContext)
+        {
+            _db = db;
+            _hubContext = hubContext;
+        }
 
         [HttpGet("queue")]
         public async Task<IActionResult> GetQueue()
@@ -49,17 +55,30 @@ namespace EthiopianHealthcare.Api.Controllers
                     PersonId = e.PersonId,
                     PatientName = e.Person.FullName,
                     PatientNumber = e.PatientNumber.Number,
+                    Gender = e.Person.Sex.ToString(), // <--- ADD GENDER
+                    DateOfBirth = e.Person.DateOfBirth, // <--- ADD DOB
                     Status = e.Status,
                     HasPendingSuggestion = _db.PharmacySuggestions.Any(s =>
                         s.Prescription.PersonId == e.PersonId &&
                         s.Status == SuggestionStatus.Pending &&
                         s.Prescription.IssuingFacilityId == facilityId),
+
+                    // ADD ALL VITALS HERE
                     Vitals = e.Vitals != null ? new
                     {
                         BP = e.Vitals.BloodPressure,
                         Temp = e.Vitals.TemperatureCelsius,
                         Weight = e.Vitals.WeightKg,
-                        HeartRate = e.Vitals.HeartRateBpm
+                        HeartRate = e.Vitals.HeartRateBpm,
+                        RespiratoryRate = e.Vitals.RespiratoryRate,
+                        OxygenSaturation = e.Vitals.OxygenSaturation,
+                        PainLevel = e.Vitals.PainLevel,
+                        HeightCm = e.Vitals.HeightCm,
+                        Bmi = e.Vitals.Bmi,
+                        BloodGlucose = e.Vitals.BloodGlucose,
+                        OrthostaticVitals = e.Vitals.OrthostaticVitals,
+                        PeakFlow = e.Vitals.PeakFlow,
+                        HeadCircumferenceCm = e.Vitals.HeadCircumferenceCm
                     } : null,
                     LabResults = e.LabRequests.Select(lr => new {
                         TestName = lr.TestName,
@@ -120,6 +139,8 @@ namespace EthiopianHealthcare.Api.Controllers
             }
 
             await _db.SaveChangesAsync();
+            // BROADCAST TO ALL DOCTORS
+            await _hubContext.Clients.All.SendAsync("Lab Order Updated");
 
             return Ok(new { Message = "Lab tests ordered successfully." });
         }

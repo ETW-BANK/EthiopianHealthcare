@@ -1,7 +1,9 @@
-﻿using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+﻿using EthiopianHealthcare.Api.Hubs;
 using EthiopianHealthcare.Application.Prescriptions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
+using System.Security.Claims;
 
 namespace EthiopianHealthcare.Api.Controllers;
 
@@ -11,10 +13,12 @@ namespace EthiopianHealthcare.Api.Controllers;
 public class PrescriptionsController : ControllerBase
 {
     private readonly IPrescriptionService _prescriptionService;
+    private readonly IHubContext<NotificationHub> _hubContext; // ADD THIS
 
-    public PrescriptionsController(IPrescriptionService prescriptionService)
+    public PrescriptionsController(IPrescriptionService prescriptionService, IHubContext<NotificationHub> hubContext)
     {
         _prescriptionService = prescriptionService;
+        _hubContext = hubContext;
     }
 
     // We removed DoctorId/PharmacistId from the records below
@@ -38,6 +42,10 @@ public class PrescriptionsController : ControllerBase
         };
 
         var prescriptionId = await _prescriptionService.CreatePrescriptionAsync(secureRequest);
+
+        // BROADCAST TO ALL DOCTORS
+        await _hubContext.Clients.All.SendAsync("New Prescription Update");
+
         return Ok(new { Message = "Prescription created successfully.", PrescriptionId = prescriptionId });
     }
 
@@ -61,7 +69,8 @@ public class PrescriptionsController : ControllerBase
 
         var suggestionId = await _prescriptionService.SuggestSubstituteAsync(
             id, pharmacistId, pharmacyCode, request.Reason, request.Items);
-
+        // BROADCAST TO ALL DOCTORS
+        await _hubContext.Clients.All.SendAsync("Suggestion Update Updated");
         return Ok(new { Message = "Substitute suggested.", SuggestionId = suggestionId });
     }
 
@@ -72,6 +81,9 @@ public class PrescriptionsController : ControllerBase
         var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
         await _prescriptionService.ApproveSuggestionAsync(suggestionId, doctorId, request.Remark);
+
+        // BROADCAST TO ALL DOCTORS
+        await _hubContext.Clients.All.SendAsync("Suggestion Approved");
         return Ok(new { Message = "Suggestion approved. Prescription updated." });
     }
 
@@ -82,6 +94,8 @@ public class PrescriptionsController : ControllerBase
         var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
         await _prescriptionService.RejectSuggestionAsync(suggestionId, doctorId, request.Remark);
+        // BROADCAST TO ALL DOCTORS
+        await _hubContext.Clients.All.SendAsync("Suggestion Rejected");
         return Ok(new { Message = "Suggestion rejected. Original prescription remains active." });
     }
 }

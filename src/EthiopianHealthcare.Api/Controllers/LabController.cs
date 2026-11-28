@@ -1,6 +1,8 @@
-﻿using EthiopianHealthcare.Application.Lab;
+﻿using EthiopianHealthcare.Api.Hubs;
+using EthiopianHealthcare.Application.Lab;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.SignalR;
 using System.Security.Claims;
 
 namespace EthiopianHealthcare.Api.Controllers
@@ -11,10 +13,12 @@ namespace EthiopianHealthcare.Api.Controllers
     public class LabController : ControllerBase
     {
         private readonly ILabService _labService;
+        private readonly IHubContext<NotificationHub> _hubContext; // ADD
 
-        public LabController(ILabService labService)
+        public LabController(ILabService labService, IHubContext<NotificationHub> hubContext)
         {
             _labService = labService;
+            _hubContext = hubContext;
         }
 
         [HttpGet("queue")]
@@ -30,6 +34,8 @@ namespace EthiopianHealthcare.Api.Controllers
         {
             var labTechId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
             await _labService.UploadResultAsync(request, labTechId);
+            // BROADCAST
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
             return Ok(new { Message = "Result uploaded. Patient sent back to Doctor." });
         }
     }

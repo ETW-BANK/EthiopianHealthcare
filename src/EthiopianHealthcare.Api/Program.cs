@@ -1,4 +1,5 @@
-﻿using EthiopianHealthcare.Application.Admin;
+﻿using EthiopianHealthcare.Api.Hubs;
+using EthiopianHealthcare.Application.Admin;
 using EthiopianHealthcare.Application.Auth;
 using EthiopianHealthcare.Application.History;
 using EthiopianHealthcare.Application.Lab;
@@ -75,6 +76,7 @@ builder.Services.AddScoped<ITriageService, TriageService>();
 builder.Services.AddScoped<ILabService, LabService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IFacilityAdminService, FacilityAdminService>();
+    builder.Services.AddSignalR();
 
     builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterPatientRequest>();
@@ -220,8 +222,9 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
-app.Run();
+    app.Run();
 }
 catch (Exception ex)
 {
