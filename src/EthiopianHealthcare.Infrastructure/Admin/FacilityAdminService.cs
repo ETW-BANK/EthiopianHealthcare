@@ -44,9 +44,28 @@ namespace EthiopianHealthcare.Infrastructure.Admin
         {
             return await _db.StaffMembers
                 .AsNoTracking()
-                .Where(s => s.FacilityId == facilityId)
+                .Where(s => s.FacilityId == facilityId && s.IsActive == true) // <--- ADD THIS
                 .Select(s => new { s.Id, s.FullName, s.Email, s.Role, s.Specialty })
                 .ToListAsync<object>(ct);
+        }
+
+        public async Task DeactivateStaffAsync(string staffId, string facilityId, string callerId, CancellationToken ct = default)
+        {
+            // 1. Find the staff member (only within this facility)
+            var staff = await _db.StaffMembers
+                .FirstOrDefaultAsync(s => s.Id == staffId && s.FacilityId == facilityId, ct)
+                ?? throw new InvalidOperationException("Staff member not found or belongs to another facility.");
+
+            // 2. Prevent the Facility Admin from deleting themselves
+            if (staffId == callerId)
+            {
+                throw new InvalidOperationException("You cannot deactivate your own account.");
+            }
+
+            // 3. Soft delete
+            staff.IsActive = false;
+            await _db.SaveChangesAsync(ct);
+
         }
     }
 }

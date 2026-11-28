@@ -20,5 +20,8 @@ namespace EthiopianHealthcare.Application.Admin
     {
         Task<InviteStaffResponse> InviteStaffAsync(InviteStaffRequest request, string facilityId, CancellationToken ct = default);
         Task<List<object>> GetMyStaffAsync(string facilityId, CancellationToken ct = default);
+
+        // ADD THIS
+        Task DeactivateStaffAsync(string staffId, string facilityId, string callerId, CancellationToken ct = default);
     }
 }
