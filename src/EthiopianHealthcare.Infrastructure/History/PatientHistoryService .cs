@@ -51,12 +51,21 @@ public class PatientHistoryService : IPatientHistoryService
                 e.Status.ToString(),          // ← requires Status on DTO
                 e.ClinicalSummary,
                 e.Diagnosis,
-                e.Vitals != null ? new VitalsDto(
-                    e.Vitals.BloodPressure,
-                    e.Vitals.TemperatureCelsius,
-                    e.Vitals.WeightKg,
-                    e.Vitals.HeartRateBpm
-                ) : null,
+              e.Vitals != null ? new VitalsDto(
+    e.Vitals.BloodPressure,
+    e.Vitals.TemperatureCelsius,
+    e.Vitals.WeightKg,
+    e.Vitals.HeartRateBpm,
+    e.Vitals.RespiratoryRate,
+    e.Vitals.OxygenSaturation,
+    e.Vitals.PainLevel,
+    e.Vitals.HeightCm,
+    e.Vitals.Bmi,
+    e.Vitals.BloodGlucose,
+    e.Vitals.OrthostaticVitals,
+    e.Vitals.PeakFlow,
+    e.Vitals.HeadCircumferenceCm
+) : null,
                 e.LabRequests.Select(lr => new LabResultDto(
                     lr.TestName,
                     lr.Result != null ? lr.Result.ResultValue : "Pending",

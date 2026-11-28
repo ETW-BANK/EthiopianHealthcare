@@ -44,9 +44,51 @@ namespace EthiopianHealthcare.Infrastructure.Admin
         {
             return await _db.StaffMembers
                 .AsNoTracking()
-                .Where(s => s.FacilityId == facilityId)
+                .Where(s => s.FacilityId == facilityId && s.IsActive == true) // <--- ADD THIS
                 .Select(s => new { s.Id, s.FullName, s.Email, s.Role, s.Specialty })
                 .ToListAsync<object>(ct);
+        }
+
+        public async Task DeactivateStaffAsync(string staffId, string facilityId, string callerId, CancellationToken ct = default)
+        {
+            // 1. Find the staff member (only within this facility)
+            var staff = await _db.StaffMembers
+                .FirstOrDefaultAsync(s => s.Id == staffId && s.FacilityId == facilityId, ct)
+                ?? throw new InvalidOperationException("Staff member not found or belongs to another facility.");
+
+            // 2. Prevent the Facility Admin from deleting themselves
+            if (staffId == callerId)
+            {
+                throw new InvalidOperationException("You cannot deactivate your own account.");
+            }
+
+            // 3. Soft delete
+            staff.IsActive = false;
+            await _db.SaveChangesAsync(ct);
+
+        }
+
+        public async Task UpdateStaffAsync(string staffId, string facilityId, string fullName, string role, string? specialty, CancellationToken ct = default)
+        {
+            // 1. Find the staff member
+            var staff = await _db.StaffMembers
+                .FirstOrDefaultAsync(s => s.Id == staffId && s.FacilityId == facilityId, ct)
+                ?? throw new InvalidOperationException("Staff member not found or belongs to another facility.");
+
+            // 2. Validate the role
+            var allowedRoles = new[] { "Doctor", "Nurse", "Pharmacist", "LabTech", "Receptionist" };
+            if (!allowedRoles.Contains(role))
+            {
+                throw new InvalidOperationException($"Role '{role}' is not allowed. Allowed roles are: {string.Join(", ", allowedRoles)}");
+            }
+
+            // 3. Update only the editable fields directly on the tracked entity
+            staff.FullName = fullName;
+            staff.Role = role;
+            staff.Specialty = specialty;
+
+            // 4. Save changes
+            await _db.SaveChangesAsync(ct);
         }
     }
 }

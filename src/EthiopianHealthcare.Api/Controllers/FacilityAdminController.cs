@@ -34,7 +34,31 @@ namespace EthiopianHealthcare.Api.Controllers
                 TemporaryPassword = result.TemporaryPassword
             });
         }
+        [HttpDelete("staff/{staffId}")]
+        public async Task<IActionResult> DeleteStaff(string staffId)
+        {
+            var facilityId = User.FindFirstValue("FacilityId")!;
+            var callerId = User.FindFirstValue(ClaimTypes.NameIdentifier)!; // Get the logged-in user's ID
 
+            await _adminService.DeactivateStaffAsync(staffId, facilityId, callerId);
+            return Ok(new { Message = "Staff member deactivated successfully." });
+        }
+        public record UpdateStaffRequest(string FullName, string Role, string? Specialty);
+
+        [HttpPut("staff/{staffId}")]
+        public async Task<IActionResult> UpdateStaff(string staffId, [FromBody] UpdateStaffRequest request)
+        {
+            var facilityId = User.FindFirstValue("FacilityId")!;
+
+            await _adminService.UpdateStaffAsync(
+                staffId,
+                facilityId,
+                request.FullName,
+                request.Role,
+                request.Specialty);
+
+            return Ok(new { Message = "Staff member updated successfully." });
+        }
         [HttpGet("staff")]
         public async Task<IActionResult> GetMyStaff()
         {
