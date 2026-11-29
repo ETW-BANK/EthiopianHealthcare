@@ -5,6 +5,8 @@
         public string Id { get; set; } = default!;
         public string FullName { get; set; } = default!;
         public string Email { get; set; } = default!;
+
+        public string? Phone { get; set; }
         public string PasswordHash { get; set; } = default!;
         // Inside StaffMember.cs
         public bool MustChangePassword { get; set; } = true;

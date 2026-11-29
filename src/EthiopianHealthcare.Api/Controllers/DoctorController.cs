@@ -40,11 +40,17 @@ namespace EthiopianHealthcare.Api.Controllers
                 .Include(e => e.Vitals)
                 .Include(e => e.LabRequests)
                     .ThenInclude(lr => lr.Result)
-                 .Where(e => e.FacilityId == facilityId &&
-                           e.AssignedDoctorId == doctorId && // <--- STRICT CHECK
+                .Where(e => e.FacilityId == facilityId &&
+                           e.AssignedDoctorId == doctorId && // Only my patients
                            (
+                               // 1. Normal active statuses
                                e.Status == EncounterStatus.WaitingForDoctor ||
                                e.Status == EncounterStatus.ResultsReadyForDoctor ||
+
+                               // 2. NEW: Keep them visible while at the lab
+                               e.Status == EncounterStatus.WaitingForLab ||
+
+                               // 3. Keep them visible if they have a pending suggestion
                                _db.PharmacySuggestions.Any(s =>
                                    s.Prescription.PersonId == e.PersonId &&
                                    s.Status == SuggestionStatus.Pending &&
@@ -55,15 +61,18 @@ namespace EthiopianHealthcare.Api.Controllers
                     PersonId = e.PersonId,
                     PatientName = e.Person.FullName,
                     PatientNumber = e.PatientNumber.Number,
-                    Gender = e.Person.Sex.ToString(), // <--- ADD GENDER
-                    DateOfBirth = e.Person.DateOfBirth, // <--- ADD DOB
+                    Gender = e.Person.Sex.ToString(),
+                    DateOfBirth = e.Person.DateOfBirth,
                     Status = e.Status,
                     HasPendingSuggestion = _db.PharmacySuggestions.Any(s =>
                         s.Prescription.PersonId == e.PersonId &&
                         s.Status == SuggestionStatus.Pending &&
                         s.Prescription.IssuingFacilityId == facilityId),
 
-                    // ADD ALL VITALS HERE
+                    HasRejectedSuggestion = _db.PharmacySuggestions.Any(s =>
+           s.Prescription.PersonId == e.PersonId &&
+           s.Status == SuggestionStatus.Rejected &&
+           s.Prescription.IssuingFacilityId == facilityId),
                     Vitals = e.Vitals != null ? new
                     {
                         BP = e.Vitals.BloodPressure,
@@ -85,7 +94,6 @@ namespace EthiopianHealthcare.Api.Controllers
                         Result = lr.Result != null ? lr.Result.ResultValue : "Pending"
                     }).ToList()
                 })
-                // Order by status first, then by date (so completed/suggested patients go to bottom)
                 .OrderBy(x => x.Status)
                 .ToListAsync();
 
@@ -170,6 +178,7 @@ namespace EthiopianHealthcare.Api.Controllers
                     .ThenInclude(p => p.Items)
                 .Include(s => s.ProposedItems)
                 .Include(s => s.PharmacyFacility)
+                .Include(s => s.Pharmacist) // Ensure this navigation exists on the entity
                 .Where(s => s.Status == SuggestionStatus.Pending &&
                             s.Prescription.IssuingFacilityId == facilityId)
                 .OrderBy(s => s.SuggestedAt)
@@ -177,7 +186,7 @@ namespace EthiopianHealthcare.Api.Controllers
                 {
                     SuggestionId = s.Id,
                     PrescriptionId = s.PrescriptionId,
-                    PersonId = s.Prescription.PersonId, // THIS IS THE CRITICAL FIX
+                    PersonId = s.Prescription.PersonId,
                     PatientName = s.Prescription.Person.FullName,
                     PatientNumber = s.Prescription.Person.PatientNumbers
                                         .OrderByDescending(pn => pn.IssuedAt)
@@ -185,16 +194,73 @@ namespace EthiopianHealthcare.Api.Controllers
                                         .FirstOrDefault(),
                     OriginalDrugs = s.Prescription.Items
                                         .Where(i => i.Version == s.Prescription.Version)
-                                        .Select(i => i.DrugName)
+                                        .Select(i => new {
+                                            DrugName = i.DrugName,
+                                            Dose = i.Dose,
+                                            Frequency = i.Frequency
+                                        })
                                         .ToList(),
-                    SuggestedDrugs = s.ProposedItems.Select(i => i.DrugName).ToList(),
+                    SuggestedDrugs = s.ProposedItems.Select(i => new {
+                        DrugName = i.DrugName,
+                        Dose = i.Dose,
+                        Frequency = i.Frequency,
+                        Quantity = i.Quantity
+                    }).ToList(),
                     Reason = s.Reason,
                     PharmacyName = s.PharmacyFacility.Name,
+                    PharmacistName = s.Pharmacist != null ? s.Pharmacist.FullName : "Unknown",
+                    PharmacistId = s.PharmacistId,
                     SuggestedAt = s.SuggestedAt
                 })
                 .ToListAsync();
 
             return Ok(suggestions);
+        }
+
+        [HttpPost("{encounterId}/discharge")]
+        public async Task<IActionResult> DischargePatient(string encounterId)
+        {
+            var encounter = await _db.Encounters.FindAsync(encounterId)
+                ?? throw new InvalidOperationException("Encounter not found.");
+
+            if (encounter.Status == Domain.Enums.EncounterStatus.Completed)
+                return BadRequest(new { Message = "Patient is already discharged." });
+
+            encounter.Status = Domain.Enums.EncounterStatus.Completed;
+            encounter.EndedAt = DateTime.UtcNow;
+
+            await _db.SaveChangesAsync();
+
+            // Optional: Broadcast the update so the queue refreshes
+            // await _hubContext.Clients.All.SendAsync("QueueUpdated");
+
+            return Ok(new { Message = "Patient discharged successfully." });
+        }
+
+        [HttpGet("discharged")]
+        public async Task<IActionResult> GetDischargedPatients()
+        {
+            var facilityId = User.FindFirstValue("FacilityId")!;
+            var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+            var discharged = await _db.Encounters
+                .AsNoTracking()
+                .Include(e => e.Person)
+                .Include(e => e.PatientNumber)
+                .Where(e => e.FacilityId == facilityId &&
+                            e.AssignedDoctorId == doctorId &&
+                            e.Status == Domain.Enums.EncounterStatus.Completed)
+                .OrderByDescending(e => e.EndedAt)
+                .Take(50) // Limit to last 50 for performance
+                .Select(e => new {
+                    EncounterId = e.Id,
+                    PatientName = e.Person.FullName,
+                    PatientNumber = e.PatientNumber.Number,
+                    DischargedAt = e.EndedAt
+                })
+                .ToListAsync();
+
+            return Ok(discharged);
         }
     }
 }

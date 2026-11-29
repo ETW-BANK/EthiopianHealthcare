@@ -175,6 +175,11 @@ namespace EthiopianHealthcare.Infrastructure
                     .WithMany()
                     .HasForeignKey(x => x.IssuingFacilityId)
                     .OnDelete(DeleteBehavior.Restrict);
+                // 👇 ADD THIS BLOCK
+                e.HasOne(x => x.Prescriber)
+                    .WithMany()
+                    .HasForeignKey(x => x.PrescriberId)
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 e.HasIndex(x => new { x.PersonId, x.PrescribedAt });
                 e.HasIndex(x => x.Status);
@@ -207,6 +212,12 @@ namespace EthiopianHealthcare.Infrastructure
                 e.HasOne(x => x.PharmacyFacility)
                     .WithMany()
                     .HasForeignKey(x => x.PharmacyFacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                // 👇 ADD THIS BLOCK
+                e.HasOne(x => x.Pharmacist)
+                    .WithMany()
+                    .HasForeignKey(x => x.PharmacistId)
                     .OnDelete(DeleteBehavior.Restrict);
 
                 // ONE pending suggestion per prescription

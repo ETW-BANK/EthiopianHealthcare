@@ -21,6 +21,7 @@ namespace EthiopianHealthcare.Domain.Entities
         public Facility PharmacyFacility { get; set; } = default!;
 
         public string PharmacistId { get; set; } = default!;
+        public StaffMember? Pharmacist { get; set; }
         public DateTime SuggestedAt { get; set; } = DateTime.UtcNow;
 
         /// <summary>Why the original can't be dispensed, e.g. "Out of stock".</summary>

@@ -27,14 +27,12 @@ public class PrescriptionsController : ControllerBase
     public record DoctorDecisionRequest(string Remark);
 
     [HttpPost]
-    [Authorize(Roles = "Doctor")] // <-- Only Doctors can create
+    [Authorize(Roles = "Doctor")]
     public async Task<IActionResult> Create([FromBody] CreatePrescriptionRequest request)
     {
-        // Extract the Doctor's ID and Facility directly from the JWT Token!
         var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var facilityCode = User.FindFirstValue("FacilityCode")!;
 
-        // We override whatever the client sent with the secure data from the token
         var secureRequest = request with
         {
             PrescriberId = doctorId,
@@ -43,8 +41,8 @@ public class PrescriptionsController : ControllerBase
 
         var prescriptionId = await _prescriptionService.CreatePrescriptionAsync(secureRequest);
 
-        // BROADCAST TO ALL DOCTORS
-        await _hubContext.Clients.All.SendAsync("New Prescription Update");
+        // FIX: Use the exact same string the frontend listens for
+        await _hubContext.Clients.All.SendAsync("QueueUpdated");
 
         return Ok(new { Message = "Prescription created successfully.", PrescriptionId = prescriptionId });
     }
@@ -59,31 +57,50 @@ public class PrescriptionsController : ControllerBase
         await _prescriptionService.DispenseAsync(id, pharmacistId, pharmacyCode);
         return Ok(new { Message = "Prescription dispensed successfully." });
     }
-
     [HttpPost("{id}/suggest")]
-    [Authorize(Roles = "Pharmacist")] // <-- Only Pharmacists can suggest
+    [Authorize] // Temporarily remove the role restriction for debugging
     public async Task<IActionResult> Suggest(string id, [FromBody] SuggestRequest request)
     {
         var pharmacistId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
         var pharmacyCode = User.FindFirstValue("FacilityCode")!;
+        var role = User.FindFirstValue(ClaimTypes.Role);
 
-        var suggestionId = await _prescriptionService.SuggestSubstituteAsync(
-            id, pharmacistId, pharmacyCode, request.Reason, request.Items);
-        // BROADCAST TO ALL DOCTORS
-        await _hubContext.Clients.All.SendAsync("Suggestion Update Updated");
-        return Ok(new { Message = "Substitute suggested.", SuggestionId = suggestionId });
+        // Debugging: Verify the token has the right data
+        if (string.IsNullOrEmpty(pharmacyCode))
+        {
+            return BadRequest(new { Message = "Your account does not have a FacilityCode assigned in the JWT token." });
+        }
+
+        if (role != "Pharmacist" && role != "Admin")
+        {
+            return StatusCode(403, new { Message = $"Access Denied. Your role is '{role}', but 'Pharmacist' is required." });
+        }
+
+        try
+        {
+            var suggestionId = await _prescriptionService.SuggestSubstituteAsync(
+                id, pharmacistId, pharmacyCode, request.Reason, request.Items);
+
+            // Broadcast so the doctor sees the new suggestion
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
+            return Ok(new { Message = "Substitute suggested.", SuggestionId = suggestionId });
+        }
+        catch (Exception ex)
+        {
+            return BadRequest(new { Message = ex.Message });
+        }
     }
 
     [HttpPost("suggestions/{suggestionId}/approve")]
-    [Authorize(Roles = "Doctor")] // <-- Only Doctors can approve
+    [Authorize(Roles = "Doctor")]
     public async Task<IActionResult> Approve(string suggestionId, [FromBody] DoctorDecisionRequest request)
     {
         var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
 
         await _prescriptionService.ApproveSuggestionAsync(suggestionId, doctorId, request.Remark);
 
-        // BROADCAST TO ALL DOCTORS
-        await _hubContext.Clients.All.SendAsync("Suggestion Approved");
+        // FIX: Standardize the name
+        await _hubContext.Clients.All.SendAsync("QueueUpdated");
         return Ok(new { Message = "Suggestion approved. Prescription updated." });
     }
 
@@ -95,7 +112,7 @@ public class PrescriptionsController : ControllerBase
 
         await _prescriptionService.RejectSuggestionAsync(suggestionId, doctorId, request.Remark);
         // BROADCAST TO ALL DOCTORS
-        await _hubContext.Clients.All.SendAsync("Suggestion Rejected");
+        await _hubContext.Clients.All.SendAsync("QueueUpdated");
         return Ok(new { Message = "Suggestion rejected. Original prescription remains active." });
     }
 }

@@ -43,7 +43,7 @@ namespace EthiopianHealthcare.Api.Controllers
             await _adminService.DeactivateStaffAsync(staffId, facilityId, callerId);
             return Ok(new { Message = "Staff member deactivated successfully." });
         }
-        public record UpdateStaffRequest(string FullName, string Role, string? Specialty);
+        public record UpdateStaffRequest(string FullName, string? Phone, string Email, string Role, string? Specialty);
 
         [HttpPut("staff/{staffId}")]
         public async Task<IActionResult> UpdateStaff(string staffId, [FromBody] UpdateStaffRequest request)
@@ -54,6 +54,8 @@ namespace EthiopianHealthcare.Api.Controllers
                 staffId,
                 facilityId,
                 request.FullName,
+                request.Phone,
+                request.Email,
                 request.Role,
                 request.Specialty);
 
