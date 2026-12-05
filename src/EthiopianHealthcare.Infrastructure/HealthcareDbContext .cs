@@ -27,7 +27,9 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<VitalsRecord> VitalsRecords => Set<VitalsRecord>();
         public DbSet<LabRequest> LabRequests => Set<LabRequest>();
         public DbSet<LabResult> LabResults => Set<LabResult>();
-
+        public DbSet<InpatientCareOrder> InpatientCareOrders => Set<InpatientCareOrder>();
+        public DbSet<Ward> Wards => Set<Ward>();
+        public DbSet<Bed> Beds => Set<Bed>();
         protected override void OnModelCreating(ModelBuilder b)
         {
 
@@ -114,7 +116,17 @@ namespace EthiopianHealthcare.Infrastructure
                     .HasForeignKey(x => x.IssuingFacilityId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
+            b.Entity<Ward>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Facility).WithMany().HasForeignKey(x => x.FacilityId).OnDelete(DeleteBehavior.Restrict);
+            });
 
+            b.Entity<Bed>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Ward).WithMany(w => w.Beds).HasForeignKey(x => x.WardId).OnDelete(DeleteBehavior.Cascade);
+            });
             // ── Encounter ──────────────────────────────────────────────
             b.Entity<Encounter>(e =>
             {
@@ -137,7 +149,23 @@ namespace EthiopianHealthcare.Infrastructure
                     .OnDelete(DeleteBehavior.Restrict);
 
                 e.HasIndex(x => new { x.PersonId, x.StartedAt });
+                e.HasIndex(x => new { x.FacilityId, x.IsAdmitted, x.Status });
+                e.HasOne(x => x.Bed).WithMany().HasForeignKey(x => x.BedId).OnDelete(DeleteBehavior.SetNull);
 
+            });
+
+            b.Entity<InpatientCareOrder>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+                e.Property(x => x.Instructions).IsRequired();
+                e.Property(x => x.OrderedByDoctorId).HasMaxLength(36).IsRequired();
+                e.Property(x => x.CompletedByNurseId).HasMaxLength(36);
+                e.HasOne(x => x.Encounter)
+                    .WithMany(en => en.InpatientCareOrders)
+                    .HasForeignKey(x => x.EncounterId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(x => new { x.EncounterId, x.Status, x.OrderedAt });
             });
 
             b.Entity<VitalsRecord>(e =>

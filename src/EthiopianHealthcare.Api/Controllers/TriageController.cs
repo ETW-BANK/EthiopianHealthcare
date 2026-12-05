@@ -34,7 +34,6 @@ namespace EthiopianHealthcare.Api.Controllers
             // Get the facility ID from the logged-in user's JWT token
             var facilityId = User.FindFirstValue("FacilityId")!;
             var queue = await _triageService.GetTriageQueueAsync(facilityId);
-            await _hubContext.Clients.All.SendAsync("QueueUpdated");
             return Ok(queue);
         }
         [HttpGet("doctors")]

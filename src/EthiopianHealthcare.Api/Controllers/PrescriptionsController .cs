@@ -55,6 +55,7 @@ public class PrescriptionsController : ControllerBase
         var pharmacyCode = User.FindFirstValue("FacilityCode")!;
 
         await _prescriptionService.DispenseAsync(id, pharmacistId, pharmacyCode);
+        await _hubContext.Clients.All.SendAsync("QueueUpdated");
         return Ok(new { Message = "Prescription dispensed successfully." });
     }
     [HttpPost("{id}/suggest")]

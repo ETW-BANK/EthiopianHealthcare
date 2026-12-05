@@ -18,6 +18,8 @@ namespace EthiopianHealthcare.Api.Controllers
         private readonly HealthcareDbContext _db;
         private readonly IHubContext<NotificationHub> _hubContext; // ADD
         public record RegisterRequestWrapper(RegisterPatientRequest Patient, bool ForceRegister);
+        public record AssignBedRequest(string BedId);
+
         public PatientsController(IPatientService patientService, HealthcareDbContext db, IHubContext<NotificationHub> hubContext)
         {
             _patientService = patientService;
@@ -25,6 +27,33 @@ namespace EthiopianHealthcare.Api.Controllers
             _hubContext = hubContext;
         }
 
+        [HttpPost("{personId}/assign-bed")]
+        [Authorize(Roles = "Nurse,Receptionist,Admin")]
+        public async Task<IActionResult> AssignBed(string personId, [FromBody] AssignBedRequest request)
+        {
+            // 1. Find the active encounter
+            var encounter = await _db.Encounters
+                .FirstOrDefaultAsync(e => e.PersonId == personId && e.Status != Domain.Enums.EncounterStatus.Completed)
+                ?? throw new InvalidOperationException("No active encounter found for this patient.");
+
+            if (!encounter.IsAdmitted)
+                throw new InvalidOperationException("This patient has not been admitted by a doctor yet.");
+
+            // 2. Verify the bed exists and is available
+            var bed = await _db.Beds.Include(b => b.Ward).FirstOrDefaultAsync(b => b.Id == request.BedId);
+            if (bed == null || bed.Status != "Available")
+                throw new InvalidOperationException("Bed is not available.");
+
+            // 3. Assign the bed
+            bed.Status = "Occupied";
+            encounter.BedId = bed.Id;
+            encounter.Status = Domain.Enums.EncounterStatus.Inpatient;
+
+            await _db.SaveChangesAsync();
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
+
+            return Ok(new { Message = $"Patient assigned to {bed.Ward.Name} - Room {bed.RoomNumber} - {bed.BedNumber}" });
+        }
         [HttpPost]
         public async Task<IActionResult> Register([FromBody] RegisterRequestWrapper wrapper)
         {
@@ -107,6 +136,7 @@ namespace EthiopianHealthcare.Api.Controllers
         public async Task<IActionResult> UpdatePatient(string personId, [FromBody] UpdatePatientRequest request)
         {
             await _patientService.UpdatePatientAsync(personId, request);
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
             return Ok(new { Message = "Patient updated successfully." });
         }
         // ── NEW: Add existing patient to current hospital's queue ──
@@ -116,6 +146,7 @@ namespace EthiopianHealthcare.Api.Controllers
             var facilityId = User.FindFirstValue("FacilityId")!;
             var encounterId = await _patientService.StartVisitAsync(personId, facilityId);
 
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
             return Ok(new { Message = "Patient added to Triage Queue.", EncounterId = encounterId });
         }
     }

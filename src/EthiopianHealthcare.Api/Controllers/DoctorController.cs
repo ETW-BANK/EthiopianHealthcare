@@ -64,6 +64,25 @@ namespace EthiopianHealthcare.Api.Controllers
                     Gender = e.Person.Sex.ToString(),
                     DateOfBirth = e.Person.DateOfBirth,
                     Status = e.Status,
+                    IsAdmitted = e.IsAdmitted,
+                    InpatientOrders = e.InpatientCareOrders
+                        .OrderByDescending(o => o.OrderedAt)
+                        .Select(o => new
+                        {
+                            OrderId = o.Id,
+                            Type = o.Type,
+                            o.Instructions,
+                            o.MedicationName,
+                            o.Dose,
+                            o.Route,
+                            o.Frequency,
+                            o.IvFluid,
+                            o.IvVolumeMl,
+                            o.IvRateMlPerHour,
+                            o.OrderedAt,
+                            Status = o.Status
+                        })
+                        .ToList(),
                     HasPendingSuggestion = _db.PharmacySuggestions.Any(s =>
                         s.Prescription.PersonId == e.PersonId &&
                         s.Status == SuggestionStatus.Pending &&
@@ -147,8 +166,7 @@ namespace EthiopianHealthcare.Api.Controllers
             }
 
             await _db.SaveChangesAsync();
-            // BROADCAST TO ALL DOCTORS
-            await _hubContext.Clients.All.SendAsync("Lab Order Updated");
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
 
             return Ok(new { Message = "Lab tests ordered successfully." });
         }
@@ -220,19 +238,26 @@ namespace EthiopianHealthcare.Api.Controllers
         [HttpPost("{encounterId}/discharge")]
         public async Task<IActionResult> DischargePatient(string encounterId)
         {
-            var encounter = await _db.Encounters.FindAsync(encounterId)
-                ?? throw new InvalidOperationException("Encounter not found.");
+            var facilityId = User.FindFirstValue("FacilityId")!;
+            var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var encounter = await _db.Encounters.FirstOrDefaultAsync(e =>
+                e.Id == encounterId &&
+                e.FacilityId == facilityId &&
+                e.AssignedDoctorId == doctorId);
+
+            if (encounter == null)
+                return NotFound(new { Message = "Patient encounter not found." });
 
             if (encounter.Status == Domain.Enums.EncounterStatus.Completed)
                 return BadRequest(new { Message = "Patient is already discharged." });
 
             encounter.Status = Domain.Enums.EncounterStatus.Completed;
+            encounter.IsAdmitted = false;
             encounter.EndedAt = DateTime.UtcNow;
 
             await _db.SaveChangesAsync();
 
-            // Optional: Broadcast the update so the queue refreshes
-            // await _hubContext.Clients.All.SendAsync("QueueUpdated");
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
 
             return Ok(new { Message = "Patient discharged successfully." });
         }

@@ -6,6 +6,7 @@
         WaitingForDoctor,
         WaitingForLab,
         ResultsReadyForDoctor,
-        Completed
+        Completed,
+        Inpatient,
     }
 }
