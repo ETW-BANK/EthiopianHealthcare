@@ -22,6 +22,48 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
 
             SqlServerModelBuilderExtensions.UseIdentityColumns(modelBuilder);
 
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Appointment", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DoctorId")
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("FacilityId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("PersonId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("PreVisitInstructions")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("ScheduledDate")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DoctorId");
+
+                    b.HasIndex("FacilityId");
+
+                    b.HasIndex("PersonId", "Status", "ScheduledDate");
+
+                    b.ToTable("Appointments");
+                });
+
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Bed", b =>
                 {
                     b.Property<string>("Id")
@@ -875,6 +917,32 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.HasIndex("FacilityId");
 
                     b.ToTable("Wards");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Appointment", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.StaffMember", "Doctor")
+                        .WithMany()
+                        .HasForeignKey("DoctorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Facility", "Facility")
+                        .WithMany()
+                        .HasForeignKey("FacilityId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Person", "Person")
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Doctor");
+
+                    b.Navigation("Facility");
+
+                    b.Navigation("Person");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Bed", b =>

@@ -30,6 +30,9 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<InpatientCareOrder> InpatientCareOrders => Set<InpatientCareOrder>();
         public DbSet<Ward> Wards => Set<Ward>();
         public DbSet<Bed> Beds => Set<Bed>();
+        // Add to DbSets
+        public DbSet<Appointment> Appointments => Set<Appointment>();
+
         protected override void OnModelCreating(ModelBuilder b)
         {
 
@@ -312,6 +315,17 @@ namespace EthiopianHealthcare.Infrastructure
             {
                 e.HasKey(x => x.Id);
                 e.Property(x => x.Id).HasMaxLength(36);
+            });
+
+            b.Entity<Appointment>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Facility).WithMany().HasForeignKey(x => x.FacilityId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Restrict);
+
+                // Index for fast lookup by person and status
+                e.HasIndex(x => new { x.PersonId, x.Status, x.ScheduledDate });
             });
         }
     }
