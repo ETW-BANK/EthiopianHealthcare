@@ -76,8 +76,8 @@ namespace EthiopianHealthcare.Infrastructure.Patients
         }
         // 👆 END OF MISSING METHOD 👆
 
-        public async Task<(string PersonId, string PatientNumber)> RegisterAndTriageAsync(RegisterPatientRequest request, bool forceRegister, string facilityId, CancellationToken ct = default)
-
+        public async Task<(string PersonId, string PatientNumber)> RegisterAndTriageAsync(
+    RegisterPatientRequest request, bool forceRegister, string facilityId, CancellationToken ct = default)
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
@@ -88,9 +88,9 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             var facility = await _db.Facilities.FindAsync(new object[] { facilityId }, ct)
                 ?? throw new InvalidOperationException("Facility not found.");
 
-            // 3. Check if they already have a number at this facility
+            // 3. Check if they already have ANY number anywhere in the country
             var existingNumber = await _db.PatientNumbers
-                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct);
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId, ct); // <--- Removed the facility check
 
             string patientNumberStr;
             string patientNumberId;
@@ -102,7 +102,7 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             }
             else
             {
-                // 4. Generate a new number
+                // 4. Generate a new number ONLY if they don't have one anywhere
                 var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
                 var prefix = facility.Type == Domain.Enums.FacilityType.Hospital ? "HSP" : "HLC";
                 patientNumberStr = $"{prefix}-{facility.FacilityCode}-{sequence:D5}";
@@ -180,24 +180,11 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             var facility = await _db.Facilities.FindAsync(new object[] { facilityId }, ct)
                 ?? throw new InvalidOperationException("Facility not found.");
 
-            // 1. Check if they are ALREADY in the queue (not completed)
-            var existingEncounter = await _db.Encounters
-                .FirstOrDefaultAsync(e => e.PersonId == personId &&
-                                          e.FacilityId == facilityId &&
-                                          e.Status != Domain.Enums.EncounterStatus.Completed, ct);
-
-            if (existingEncounter != null)
-            {
-                // They are already waiting, in triage, or with a doctor. 
-                // Just return the existing encounter ID so the UI doesn't create a duplicate.
-                return existingEncounter.Id;
-            }
-
-            // 2. If not, find their patient number
+            // 1. Check if the patient ALREADY has ANY patient number (anywhere in the country)
             var patientNumber = await _db.PatientNumbers
-                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct);
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId, ct);
 
-            // Auto-issue a number if they don't have one at this facility yet
+            // 2. If they don't have ANY number (first time in the country), generate one
             if (patientNumber == null)
             {
                 var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
@@ -218,13 +205,13 @@ namespace EthiopianHealthcare.Infrastructure.Patients
                 _db.PatientNumbers.Add(patientNumber);
             }
 
-            // 3. Create a new encounter
+            // 3. Create a new Encounter for the current facility (using the existing national number)
             var encounter = new Domain.Entities.Encounter
             {
                 Id = Guid.NewGuid().ToString(),
                 PersonId = personId,
                 FacilityId = facilityId,
-                PatientNumberId = patientNumber.Id,
+                PatientNumberId = patientNumber.Id, // Links to the national number
                 StartedAt = DateTime.UtcNow,
                 Status = Domain.Enums.EncounterStatus.WaitingForTriage,
                 RecordedBy = "RECEPTIONIST",

@@ -88,40 +88,41 @@ public class PatientHistoryService : IPatientHistoryService
 
         // 3. Map to DTOs (This defines rxDtos so the error goes away)
         var rxDtos = prescriptions.Select(rx => new PrescriptionHistoryDto(
-    rx.Id,
-    rx.SerialNumber ?? "N/A",
-    rx.IssuingFacility.FacilityCode,
-    rx.PrescriberId,
-    rx.Prescriber?.FullName ?? "Unknown",  // NEW
-    rx.Prescriber?.Email ?? "N/A",         // NEW
-    rx.Prescriber?.Phone ?? "N/A",         // NEW
-    rx.PrescribedAt,
-    rx.Status,
-    rx.Version,
-    rx.Diagnosis,
-    rx.ClinicalServiceArea,
-    rx.Items
-        .Where(i => i.Version == rx.Version && i.SupersededAt == null)
-        .Select(i => new PrescriptionItemDto(
-            i.DrugName,
-            i.Dose,
-            i.Frequency,
-            i.Quantity,
-            i.IsSubstitution,
-            i.DosageForm,
-            i.Route,
-            i.CompoundedDetails
-        )).ToList(),
-    rx.Events
-        .OrderBy(e => e.OccurredAt)
-        .Select(e => new PrescriptionTimelineEventDto(
-            e.OccurredAt,
-            e.FacilityCode,
-            e.ActorType.ToString(),
-            e.ToStatus.ToString(),
-            e.Remark
-        )).ToList()
-)).ToList();
+        rx.Id,
+        rx.SerialNumber ?? "N/A",
+        rx.IssuingFacility.FacilityCode,
+        rx.PrescriberId,
+        rx.Prescriber?.FullName ?? "Unknown",
+        rx.Prescriber?.Email ?? "N/A",
+        rx.Prescriber?.Phone ?? "N/A",
+        rx.PrescribedAt,
+        rx.Status,
+        rx.Version,
+        rx.Diagnosis,
+        rx.ClinicalServiceArea,
+        rx.Items
+            // 👇 FIX: Get the latest version of the items, ignoring the rx.Version increment
+            .Where(i => i.Version == (rx.Items.Any() ? rx.Items.Max(item => item.Version) : 1) && i.SupersededAt == null)
+            .Select(i => new PrescriptionItemDto(
+                i.DrugName,
+                i.Dose,
+                i.Frequency,
+                i.Quantity,
+                i.IsSubstitution,
+                i.DosageForm,
+                i.Route,
+                i.CompoundedDetails
+            )).ToList(),
+        rx.Events
+            .OrderBy(e => e.OccurredAt)
+            .Select(e => new PrescriptionTimelineEventDto(
+                e.OccurredAt,
+                e.FacilityCode,
+                e.ActorType.ToString(),
+                e.ToStatus.ToString(),
+                e.Remark
+            )).ToList()
+    )).ToList();
 
         return new PatientHistoryDto(
             person.Id,
