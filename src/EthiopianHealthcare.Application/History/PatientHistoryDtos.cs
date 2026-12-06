@@ -7,7 +7,10 @@ namespace EthiopianHealthcare.Application.History
          string FullName,
          DateOnly DateOfBirth,
          List<EncounterHistoryDto> Encounters,
-         List<PrescriptionHistoryDto> Prescriptions
+         List<PrescriptionHistoryDto> Prescriptions,
+         int PageNumber,
+         int PageSize,
+         int TotalEncounters
      );
 
     public record EncounterHistoryDto(
@@ -15,11 +18,37 @@ namespace EthiopianHealthcare.Application.History
         string FacilityCode,
         string FacilityName,
         DateTime StartedAt,
-        string Status,                 // <--- ADD THIS
+        DateTime CreatedAt,
+        DateTime? EndedAt,
+        string Status,
         string? ClinicalSummary,
         string? Diagnosis,
+        string RecordedBy,
+        string? AssignedDoctorName,
+        string? AssignedDoctorEmail,
+        bool IsAdmitted,
+        string? BedInfo,
         VitalsDto? Vitals,
-        List<LabResultDto> LabResults
+        List<CareOrderHistoryDto> CareOrders,
+        List<LabResultDto> LabResults,
+        List<DiagnosticResultHistoryDto> DiagnosticResults
+    );
+
+    public record CareOrderHistoryDto(
+        string Type,
+        string Instructions,
+        string? MedicationName,
+        string? Dose,
+        string? Route,
+        string? Frequency,
+        string? IvFluid,
+        decimal? IvVolumeMl,
+        decimal? IvRateMlPerHour,
+        DateTime OrderedAt,
+        string OrderedByDoctorName,
+        string Status,
+        DateTime? CompletedAt,
+        string? CompletedByNurseName
     );
 
     public record VitalsDto(
@@ -35,13 +64,46 @@ namespace EthiopianHealthcare.Application.History
         double? BloodGlucose,
         string? OrthostaticVitals,
         int? PeakFlow,
-        double? HeadCircumferenceCm
+        double? HeadCircumferenceCm,
+        DateTime RecordedAt,
+        string RecordedByNurseName,
+        string? RecordedByNurseEmail
     );
 
     public record LabResultDto(
+        string RequestId,
         string TestName,
         string ResultValue,
-        string? Remarks
+        string? Remarks,
+        string Status,
+        DateTime RequestedAt,
+        string RequestedByDoctorName,
+        DateTime? UploadedAt,
+        string? UploadedByLabTechName
+    );
+
+    public record DiagnosticResultHistoryDto(
+        string RequestId,
+        string TestName,
+        string Department,
+        string? ClinicalNotes,
+        string Status,
+        DateTime RequestedAt,
+        string RequestedByDoctorName,
+        DateTime? CompletedAt,
+        string? VerifiedByStaffName,
+        string? Summary,
+        string? ImageUrl,
+        string? Remarks,
+        List<DiagnosticResultDetailHistoryDto> Details
+    );
+
+    public record DiagnosticResultDetailHistoryDto(
+        string ParameterName,
+        string Value,
+        string? Unit,
+        string? ReferenceRange,
+        string? Flag
     );
 
     public record PrescriptionHistoryDto(
@@ -49,9 +111,9 @@ namespace EthiopianHealthcare.Application.History
       string SerialNumber,
       string IssuingFacilityCode,
       string PrescriberId,
-      string PrescriberName,   // NEW
-      string PrescriberEmail,  // NEW
-      string PrescriberPhone,  // NEW
+      string PrescriberName,
+      string PrescriberEmail,
+      string PrescriberPhone,
       DateTime PrescribedAt,
       PrescriptionStatus CurrentStatus,
       int CurrentVersion,
@@ -67,15 +129,16 @@ namespace EthiopianHealthcare.Application.History
         string Frequency,
         int Quantity,
         bool IsSubstitution,
-        string? DosageForm,          // NEW
-        string? Route,               // NEW
-        string? CompoundedDetails    // NEW
+        string? DosageForm,
+        string? Route,
+        string? CompoundedDetails
     );
 
     public record PrescriptionTimelineEventDto(
         DateTime OccurredAt,
         string FacilityCode,
         string ActorType,
+        string ActorName,
         string ToStatus,
         string? Remark
     );

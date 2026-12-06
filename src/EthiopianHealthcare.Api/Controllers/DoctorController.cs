@@ -117,7 +117,12 @@ public async Task<IActionResult> GetQueue()
                         BloodGlucose = e.Vitals.BloodGlucose,
                         OrthostaticVitals = e.Vitals.OrthostaticVitals,
                         PeakFlow = e.Vitals.PeakFlow,
-                        HeadCircumferenceCm = e.Vitals.HeadCircumferenceCm
+                        HeadCircumferenceCm = e.Vitals.HeadCircumferenceCm,
+                        RecordedAt = e.Vitals.RecordedAt,
+                        RecordedByNurseName = _db.StaffMembers
+                            .Where(staff => staff.Id == e.Vitals.RecordedByNurseId)
+                            .Select(staff => staff.FullName)
+                            .FirstOrDefault()
                     } : null,
                     LabResults = e.LabRequests.Select(lr => new {
                         TestName = lr.TestName,
