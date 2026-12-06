@@ -185,6 +185,12 @@ var app = builder.Build();
                     IsActive = true       // <--- In case this is also required
                 };
                 db.Facilities.Add(defaultFacility);
+                db.PatientNumberCounters.Add(new PatientNumberCounter
+                {
+                    FacilityId = defaultFacility.Id,
+                    LastValue = 0,
+                    BlockSize = 1
+                });
 
                 // 2. Create the Super Admin
                 var superAdmin = new StaffMember

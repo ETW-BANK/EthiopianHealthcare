@@ -177,41 +177,31 @@ namespace EthiopianHealthcare.Infrastructure.Patients
 
         public async Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default)
         {
-            var facility = await _db.Facilities.FindAsync(new object[] { facilityId }, ct)
-                ?? throw new InvalidOperationException("Facility not found.");
+            // 1. Check if the patient is already in an active encounter
+            var existingEncounter = await _db.Encounters
+                .FirstOrDefaultAsync(e => e.PersonId == personId &&
+                                          e.FacilityId == facilityId &&
+                                          e.Status != Domain.Enums.EncounterStatus.Completed, ct);
 
-            // 1. Check if the patient ALREADY has ANY patient number (anywhere in the country)
-            var patientNumber = await _db.PatientNumbers
-                .FirstOrDefaultAsync(pn => pn.PersonId == personId, ct);
-
-            // 2. If they don't have ANY number (first time in the country), generate one
-            if (patientNumber == null)
+            if (existingEncounter != null)
             {
-                var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
-                string prefix = facility.Type == Domain.Enums.FacilityType.Hospital ? "HSP" : "HLC";
-                string number = $"{prefix}-{facility.FacilityCode}-{sequence:D5}";
-
-                patientNumber = new PatientNumber
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    Number = number,
-                    PersonId = personId,
-                    IssuingFacilityId = facility.Id,
-                    IssuingFacilityCode = facility.FacilityCode,
-                    Sequence = (int)sequence,
-                    IssuedAt = DateTime.UtcNow,
-                    IsActive = true
-                };
-                _db.PatientNumbers.Add(patientNumber);
+                // The patient is already in Triage, with a Doctor, in the Lab, or Admitted.
+                // Do NOT create a new encounter.
+                throw new InvalidOperationException($"This patient is already in the system (Status: {existingEncounter.Status}). Please check the Triage, Inpatient, or Doctor queues.");
             }
 
-            // 3. Create a new Encounter for the current facility (using the existing national number)
+            // 2. If not in the queue, find their patient number for this facility
+            var patientNumber = await _db.PatientNumbers
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct)
+                ?? throw new InvalidOperationException("Patient does not have a number at this facility.");
+
+            // 3. Create the new Encounter
             var encounter = new Domain.Entities.Encounter
             {
                 Id = Guid.NewGuid().ToString(),
                 PersonId = personId,
                 FacilityId = facilityId,
-                PatientNumberId = patientNumber.Id, // Links to the national number
+                PatientNumberId = patientNumber.Id,
                 StartedAt = DateTime.UtcNow,
                 Status = Domain.Enums.EncounterStatus.WaitingForTriage,
                 RecordedBy = "RECEPTIONIST",

@@ -27,8 +27,9 @@ namespace EthiopianHealthcare.Api.Controllers
             _hubContext = hubContext;
         }
 
-        [HttpGet("queue")]
-        public async Task<IActionResult> GetQueue()
+        
+[HttpGet("queue")]
+public async Task<IActionResult> GetQueue()
         {
             var facilityId = User.FindFirstValue("FacilityId")!;
             var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
@@ -38,19 +39,18 @@ namespace EthiopianHealthcare.Api.Controllers
                 .Include(e => e.Person)
                 .Include(e => e.PatientNumber)
                 .Include(e => e.Vitals)
+                .Include(e => e.Bed) // 👈 ADD THIS
+                    .ThenInclude(b => b.Ward) // 👈 ADD THIS
+                .Include(e => e.InpatientCareOrders) // 👈 ADD THIS
                 .Include(e => e.LabRequests)
                     .ThenInclude(lr => lr.Result)
                 .Where(e => e.FacilityId == facilityId &&
-                           e.AssignedDoctorId == doctorId && // Only my patients
+                           e.AssignedDoctorId == doctorId &&
                            (
-                               // 1. Normal active statuses
                                e.Status == EncounterStatus.WaitingForDoctor ||
                                e.Status == EncounterStatus.ResultsReadyForDoctor ||
-
-                               // 2. NEW: Keep them visible while at the lab
                                e.Status == EncounterStatus.WaitingForLab ||
-
-                               // 3. Keep them visible if they have a pending suggestion
+                               e.Status == EncounterStatus.Inpatient || // 👈 ADD THIS LINE
                                _db.PharmacySuggestions.Any(s =>
                                    s.Prescription.PersonId == e.PersonId &&
                                    s.Status == SuggestionStatus.Pending &&
@@ -65,10 +65,16 @@ namespace EthiopianHealthcare.Api.Controllers
                     DateOfBirth = e.Person.DateOfBirth,
                     Status = e.Status,
                     IsAdmitted = e.IsAdmitted,
+
+                    // 👈 NEW: Send Bed Info
+                    BedInfo = e.Bed != null
+                        ? $"{e.Bed.Ward.Name} - Room {e.Bed.RoomNumber} - {e.Bed.BedNumber}"
+                        : null,
+
+                    // 👈 NEW: Send Inpatient Care Orders
                     InpatientOrders = e.InpatientCareOrders
                         .OrderByDescending(o => o.OrderedAt)
-                        .Select(o => new
-                        {
+                        .Select(o => new {
                             OrderId = o.Id,
                             Type = o.Type,
                             o.Instructions,
@@ -81,17 +87,16 @@ namespace EthiopianHealthcare.Api.Controllers
                             o.IvRateMlPerHour,
                             o.OrderedAt,
                             Status = o.Status
-                        })
-                        .ToList(),
+                        }).ToList(),
+
                     HasPendingSuggestion = _db.PharmacySuggestions.Any(s =>
                         s.Prescription.PersonId == e.PersonId &&
                         s.Status == SuggestionStatus.Pending &&
                         s.Prescription.IssuingFacilityId == facilityId),
-
                     HasRejectedSuggestion = _db.PharmacySuggestions.Any(s =>
-           s.Prescription.PersonId == e.PersonId &&
-           s.Status == SuggestionStatus.Rejected &&
-           s.Prescription.IssuingFacilityId == facilityId),
+                        s.Prescription.PersonId == e.PersonId &&
+                        s.Status == SuggestionStatus.Rejected &&
+                        s.Prescription.IssuingFacilityId == facilityId),
                     Vitals = e.Vitals != null ? new
                     {
                         BP = e.Vitals.BloodPressure,
@@ -123,26 +128,42 @@ namespace EthiopianHealthcare.Api.Controllers
         public async Task<IActionResult> OrderLab(string encounterId, [FromBody] List<string> testNames)
         {
             var doctorId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+            var facilityId = User.FindFirstValue("FacilityId")!;
 
-            var encounter = await _db.Encounters.FindAsync(encounterId)
+            var encounter = await _db.Encounters
+                .FirstOrDefaultAsync(e => e.Id == encounterId && e.FacilityId == facilityId)
                 ?? throw new InvalidOperationException("Encounter not found.");
+            var isUnassignedLabAppointment = encounter.AssignedDoctorId == null &&
+                encounter.Status == EncounterStatus.WaitingForLab &&
+                encounter.RecordedBy == "Receptionist (Appointment Check-in)" &&
+                await _db.Appointments.AnyAsync(a =>
+                    a.PersonId == encounter.PersonId &&
+                    a.FacilityId == facilityId &&
+                    a.Type == AppointmentType.LabTest &&
+                    a.Status == AppointmentStatus.CheckedIn);
+            var requestedTests = testNames?
+                .Where(testName => !string.IsNullOrWhiteSpace(testName))
+                .Select(testName => testName.Trim())
+                .ToList() ?? new List<string>();
 
-            // UPDATED: Allow ordering labs even if the encounter was previously completed 
-            // (e.g., if the doctor is reviewing a pharmacy suggestion and needs a new test).
+            // Legacy checked-in lab appointments may not have had test names recorded.
             if (encounter.Status != EncounterStatus.WaitingForDoctor &&
                 encounter.Status != EncounterStatus.ResultsReadyForDoctor &&
-                encounter.Status != EncounterStatus.Completed)
+                encounter.Status != EncounterStatus.Completed &&
+                !isUnassignedLabAppointment)
             {
                 throw new InvalidOperationException("Patient is not ready for lab orders.");
             }
 
-            if (testNames == null || testNames.Count == 0)
+            if (requestedTests.Count == 0)
                 throw new InvalidOperationException("No lab tests provided.");
 
-            foreach (var testName in testNames)
-            {
-                if (string.IsNullOrWhiteSpace(testName)) continue;
+            if (isUnassignedLabAppointment &&
+                await _db.LabRequests.AnyAsync(lr => lr.EncounterId == encounterId && lr.Status == LabStatus.Requested))
+                throw new InvalidOperationException("This visit already has pending lab orders.");
 
+            foreach (var testName in requestedTests)
+            {
                 var labRequest = new LabRequest
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -158,6 +179,7 @@ namespace EthiopianHealthcare.Api.Controllers
 
             // Move the patient back to the lab queue (waiting for results)
             encounter.Status = EncounterStatus.WaitingForLab;
+            encounter.AssignedDoctorId ??= doctorId;
 
             // If the encounter was already completed, remove the end time so it becomes active again
             if (encounter.EndedAt.HasValue)

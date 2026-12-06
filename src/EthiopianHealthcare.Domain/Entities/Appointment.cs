@@ -18,6 +18,11 @@ namespace EthiopianHealthcare.Domain.Entities
         public string? DoctorId { get; set; }
         public StaffMember? Doctor { get; set; }
 
+        public string? CreatedByDoctorId { get; set; }
+        public StaffMember? CreatedByDoctor { get; set; }
+
+        public ICollection<AppointmentLabTest> LabTests { get; set; } = new List<AppointmentLabTest>();
+
         public DateTime ScheduledDate { get; set; }
         public string? PreVisitInstructions { get; set; } // e.g., "Do not eat after midnight"
 

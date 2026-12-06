@@ -15,7 +15,7 @@ namespace EthiopianHealthcare.Application.Patients
 
             RuleFor(x => x.DateOfBirth)
                 .NotEmpty()
-                .LessThan(DateOnly.FromDateTime(DateTime.UtcNow)).WithMessage("Date of Birth cannot be in the future.");
+                .LessThanOrEqualTo(DateOnly.FromDateTime(DateTime.UtcNow)).WithMessage("Date of Birth cannot be in the future.");
 
             //RuleFor(x => x.Phone)
             //    .Matches(@"^\+?[0-9]{9,15}$").When(x => !string.IsNullOrEmpty(x.Phone))

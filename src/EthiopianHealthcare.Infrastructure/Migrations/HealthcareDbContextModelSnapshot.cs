@@ -30,6 +30,9 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("CreatedByDoctorId")
+                        .HasColumnType("nvarchar(36)");
+
                     b.Property<string>("DoctorId")
                         .HasColumnType("nvarchar(36)");
 
@@ -55,6 +58,8 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("CreatedByDoctorId");
+
                     b.HasIndex("DoctorId");
 
                     b.HasIndex("FacilityId");
@@ -62,6 +67,27 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.HasIndex("PersonId", "Status", "ScheduledDate");
 
                     b.ToTable("Appointments");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.AppointmentLabTest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasMaxLength(36)
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<string>("AppointmentId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("TestName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("AppointmentId");
+
+                    b.ToTable("AppointmentLabTests");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Bed", b =>
@@ -921,6 +947,11 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Appointment", b =>
                 {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.StaffMember", "CreatedByDoctor")
+                        .WithMany()
+                        .HasForeignKey("CreatedByDoctorId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
                     b.HasOne("EthiopianHealthcare.Domain.Entities.StaffMember", "Doctor")
                         .WithMany()
                         .HasForeignKey("DoctorId")
@@ -938,11 +969,24 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
+                    b.Navigation("CreatedByDoctor");
+
                     b.Navigation("Doctor");
 
                     b.Navigation("Facility");
 
                     b.Navigation("Person");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.AppointmentLabTest", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Appointment", "Appointment")
+                        .WithMany("LabTests")
+                        .HasForeignKey("AppointmentId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Appointment");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Bed", b =>
@@ -1179,6 +1223,11 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Facility");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Appointment", b =>
+                {
+                    b.Navigation("LabTests");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>

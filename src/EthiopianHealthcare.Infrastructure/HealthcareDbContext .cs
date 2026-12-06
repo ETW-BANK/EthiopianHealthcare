@@ -32,6 +32,7 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<Bed> Beds => Set<Bed>();
         // Add to DbSets
         public DbSet<Appointment> Appointments => Set<Appointment>();
+        public DbSet<AppointmentLabTest> AppointmentLabTests => Set<AppointmentLabTest>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -323,9 +324,19 @@ namespace EthiopianHealthcare.Infrastructure
                 e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
                 e.HasOne(x => x.Facility).WithMany().HasForeignKey(x => x.FacilityId).OnDelete(DeleteBehavior.Restrict);
                 e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.CreatedByDoctor).WithMany().HasForeignKey(x => x.CreatedByDoctorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.LabTests).WithOne(x => x.Appointment).HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Cascade);
 
                 // Index for fast lookup by person and status
                 e.HasIndex(x => new { x.PersonId, x.Status, x.ScheduledDate });
+            });
+
+            b.Entity<AppointmentLabTest>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+                e.Property(x => x.TestName).IsRequired();
+                e.HasIndex(x => x.AppointmentId);
             });
         }
     }
