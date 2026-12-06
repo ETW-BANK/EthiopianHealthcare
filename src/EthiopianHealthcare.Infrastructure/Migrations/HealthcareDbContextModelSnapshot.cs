@@ -118,6 +118,166 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.ToTable("Beds");
                 });
 
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticParameter", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DiagnosticServiceId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DropdownOptionsJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("InputType")
+                        .HasColumnType("int");
+
+                    b.Property<double?>("MaxNormal")
+                        .HasColumnType("float");
+
+                    b.Property<double?>("MinNormal")
+                        .HasColumnType("float");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosticServiceId");
+
+                    b.ToTable("DiagnosticParameters");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticRequest", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ClinicalNotes")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("DiagnosticServiceId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("EncounterId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(36)");
+
+                    b.Property<DateTime>("RequestedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("RequestedByDoctorId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosticServiceId");
+
+                    b.HasIndex("EncounterId");
+
+                    b.ToTable("DiagnosticRequests");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticResult", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<DateTime>("CompletedAt")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("DiagnosticRequestId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("ImageUrl")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Remarks")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Summary")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("VerifiedByStaffId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosticRequestId")
+                        .IsUnique();
+
+                    b.ToTable("DiagnosticResults");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticResultDetail", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("DiagnosticResultId")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Flag")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ParameterName")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("ReferenceRange")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Unit")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Value")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("DiagnosticResultId");
+
+                    b.ToTable("DiagnosticResultDetails");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticService", b =>
+                {
+                    b.Property<string>("Id")
+                        .HasColumnType("nvarchar(450)");
+
+                    b.Property<string>("Category")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Department")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<bool>("RequiresParameters")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("DiagnosticServices");
+                });
+
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>
                 {
                     b.Property<string>("Id")
@@ -1000,6 +1160,58 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
                     b.Navigation("Ward");
                 });
 
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticParameter", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.DiagnosticService", "DiagnosticService")
+                        .WithMany("Parameters")
+                        .HasForeignKey("DiagnosticServiceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiagnosticService");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticRequest", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.DiagnosticService", "DiagnosticService")
+                        .WithMany()
+                        .HasForeignKey("DiagnosticServiceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.Encounter", "Encounter")
+                        .WithMany()
+                        .HasForeignKey("EncounterId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("DiagnosticService");
+
+                    b.Navigation("Encounter");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticResult", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.DiagnosticRequest", "DiagnosticRequest")
+                        .WithOne("Result")
+                        .HasForeignKey("EthiopianHealthcare.Domain.Entities.DiagnosticResult", "DiagnosticRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiagnosticRequest");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticResultDetail", b =>
+                {
+                    b.HasOne("EthiopianHealthcare.Domain.Entities.DiagnosticResult", "DiagnosticResult")
+                        .WithMany("Details")
+                        .HasForeignKey("DiagnosticResultId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("DiagnosticResult");
+                });
+
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>
                 {
                     b.HasOne("EthiopianHealthcare.Domain.Entities.Bed", "Bed")
@@ -1228,6 +1440,21 @@ namespace EthiopianHealthcare.Infrastructure.Migrations
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Appointment", b =>
                 {
                     b.Navigation("LabTests");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticRequest", b =>
+                {
+                    b.Navigation("Result");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticResult", b =>
+                {
+                    b.Navigation("Details");
+                });
+
+            modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.DiagnosticService", b =>
+                {
+                    b.Navigation("Parameters");
                 });
 
             modelBuilder.Entity("EthiopianHealthcare.Domain.Entities.Encounter", b =>

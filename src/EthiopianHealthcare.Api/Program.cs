@@ -13,6 +13,7 @@ using EthiopianHealthcare.Domain.Enums;
 using EthiopianHealthcare.Infrastructure;
 using EthiopianHealthcare.Infrastructure.Admin;
 using EthiopianHealthcare.Infrastructure.Auth;
+using EthiopianHealthcare.Infrastructure.Data;
 using EthiopianHealthcare.Infrastructure.History;
 using EthiopianHealthcare.Infrastructure.Lab;
 using EthiopianHealthcare.Infrastructure.Numbering;
@@ -168,11 +169,11 @@ var app = builder.Build();
 
         try
         {
+            // 1. Seed Super Admin (Only if DB is empty)
             if (!db.StaffMembers.Any())
             {
                 Log.Information("Seeding database: No users found. Creating System Super Admin...");
 
-                // 1. Create the default Facility (with the required CreatedBy field)
                 var defaultFacility = new Facility
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -181,8 +182,8 @@ var app = builder.Build();
                     Type = FacilityType.Hospital,
                     Region = "Addis Ababa",
                     CreatedAt = DateTime.UtcNow,
-                    CreatedBy = "System", // <--- FIX: Added this line
-                    IsActive = true       // <--- In case this is also required
+                    CreatedBy = "System",
+                    IsActive = true
                 };
                 db.Facilities.Add(defaultFacility);
                 db.PatientNumberCounters.Add(new PatientNumberCounter
@@ -192,7 +193,6 @@ var app = builder.Build();
                     BlockSize = 1
                 });
 
-                // 2. Create the Super Admin
                 var superAdmin = new StaffMember
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -207,19 +207,19 @@ var app = builder.Build();
 
                 db.StaffMembers.Add(superAdmin);
                 db.SaveChanges();
+                Log.Information("✅ System Super Admin created!");
+            }
 
-                Log.Information("✅ System Super Admin created! Email: superadmin@health.et / Password: SuperAdmin123!");
-            }
-            else
-            {
-                Log.Information("Database already contains users. Skipping seeder.");
-            }
+            // 2. Seed Diagnostics (Always run, it checks internally if already seeded)
+            await DiagnosticSeeder.SeedAsync(db);
+
         }
         catch (Exception ex)
         {
             Log.Error(ex, "❌ AN ERROR OCCURRED WHILE SEEDING THE DATABASE.");
         }
     }
+
     // --- END SEEDER ---
     // --- END SEEDER ---
 

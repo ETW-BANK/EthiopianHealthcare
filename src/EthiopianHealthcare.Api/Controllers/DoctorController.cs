@@ -44,6 +44,11 @@ public async Task<IActionResult> GetQueue()
                 .Include(e => e.InpatientCareOrders) // 👈 ADD THIS
                 .Include(e => e.LabRequests)
                     .ThenInclude(lr => lr.Result)
+                .Include(e => e.DiagnosticRequests)
+                    .ThenInclude(dr => dr.DiagnosticService)
+                .Include(e => e.DiagnosticRequests)
+                    .ThenInclude(dr => dr.Result)
+                        .ThenInclude(result => result!.Details)
                 .Where(e => e.FacilityId == facilityId &&
                            e.AssignedDoctorId == doctorId &&
                            (
@@ -64,6 +69,7 @@ public async Task<IActionResult> GetQueue()
                     Gender = e.Person.Sex.ToString(),
                     DateOfBirth = e.Person.DateOfBirth,
                     Status = e.Status,
+                    StatusName = e.Status.ToString(),
                     IsAdmitted = e.IsAdmitted,
 
                     // 👈 NEW: Send Bed Info
@@ -116,6 +122,24 @@ public async Task<IActionResult> GetQueue()
                     LabResults = e.LabRequests.Select(lr => new {
                         TestName = lr.TestName,
                         Result = lr.Result != null ? lr.Result.ResultValue : "Pending"
+                    }).ToList(),
+                    DiagnosticResults = e.DiagnosticRequests.Select(dr => new {
+                        RequestId = dr.Id,
+                        TestName = dr.DiagnosticService.Name,
+                        Status = dr.Status.ToString(),
+                        Result = dr.Result == null ? null : new {
+                            dr.Result.Summary,
+                            dr.Result.ImageUrl,
+                            dr.Result.Remarks,
+                            dr.Result.CompletedAt,
+                            Details = dr.Result.Details.Select(detail => new {
+                                detail.ParameterName,
+                                detail.Value,
+                                detail.Unit,
+                                detail.ReferenceRange,
+                                detail.Flag
+                            }).ToList()
+                        }
                     }).ToList()
                 })
                 .OrderBy(x => x.Status)

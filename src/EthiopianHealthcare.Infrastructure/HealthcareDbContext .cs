@@ -34,6 +34,12 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<Appointment> Appointments => Set<Appointment>();
         public DbSet<AppointmentLabTest> AppointmentLabTests => Set<AppointmentLabTest>();
 
+        public DbSet<DiagnosticService> DiagnosticServices => Set<DiagnosticService>();
+        public DbSet<DiagnosticParameter> DiagnosticParameters => Set<DiagnosticParameter>();
+        public DbSet<DiagnosticRequest> DiagnosticRequests => Set<DiagnosticRequest>();
+        public DbSet<DiagnosticResult> DiagnosticResults => Set<DiagnosticResult>();
+        public DbSet<DiagnosticResultDetail> DiagnosticResultDetails => Set<DiagnosticResultDetail>();
+
         protected override void OnModelCreating(ModelBuilder b)
         {
 
@@ -337,6 +343,18 @@ namespace EthiopianHealthcare.Infrastructure
                 e.Property(x => x.Id).HasMaxLength(36);
                 e.Property(x => x.TestName).IsRequired();
                 e.HasIndex(x => x.AppointmentId);
+            });
+            // In OnModelCreating
+            b.Entity<DiagnosticService>(e => {
+                e.HasKey(x => x.Id);
+                e.HasMany(x => x.Parameters).WithOne(p => p.DiagnosticService).HasForeignKey(p => p.DiagnosticServiceId).OnDelete(DeleteBehavior.Cascade);
+            });
+
+            b.Entity<DiagnosticRequest>(e => {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Encounter).WithMany(x => x.DiagnosticRequests).HasForeignKey(x => x.EncounterId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.DiagnosticService).WithMany().HasForeignKey(x => x.DiagnosticServiceId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Result).WithOne(r => r.DiagnosticRequest).HasForeignKey<DiagnosticResult>(r => r.DiagnosticRequestId).OnDelete(DeleteBehavior.Cascade);
             });
         }
     }
