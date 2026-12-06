@@ -2,11 +2,6 @@
 
 namespace EthiopianHealthcare.Domain.Entities
 {
-    /// <summary>
-    /// A single visit / admission at a facility.
-    /// The clinical history is essentially the list of encounters
-    /// for a Person, ordered by time, across all facilities.
-    /// </summary>
     public class Encounter
     {
         public string Id { get; set; } = default!;
@@ -19,18 +14,28 @@ namespace EthiopianHealthcare.Domain.Entities
         public DateTime StartedAt { get; set; }
         public DateTime? EndedAt { get; set; }
 
-        // NEW: Clinical Status
+        // Clinical Status
         public EncounterStatus Status { get; set; } = EncounterStatus.WaitingForTriage;
         public string? ClinicalSummary { get; set; }
         public string? Diagnosis { get; set; }
         public string RecordedBy { get; set; } = default!;
         public string? AssignedDoctorId { get; set; }
+
+        // Inpatient Workflow
+        public bool IsAdmitted { get; set; }
+        public DateTime? AdmittedAt { get; set; }
+        public string? AdmittingDoctorId { get; set; } // Who ordered the admission
+
+        // 👇 ADD THESE FIELDS
+        public string? BedId { get; set; }
+        public Bed? Bed { get; set; }
+
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // NEW: Navigation
+        // Navigation
         public VitalsRecord? Vitals { get; set; }
         public ICollection<Prescription> Prescriptions { get; set; } = new List<Prescription>();
-
         public ICollection<LabRequest> LabRequests { get; set; } = new List<LabRequest>();
+        public ICollection<InpatientCareOrder> InpatientCareOrders { get; set; } = new List<InpatientCareOrder>();
     }
 }

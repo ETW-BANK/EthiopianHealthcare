@@ -76,8 +76,8 @@ namespace EthiopianHealthcare.Infrastructure.Patients
         }
         // 👆 END OF MISSING METHOD 👆
 
-        public async Task<(string PersonId, string PatientNumber)> RegisterAndTriageAsync(RegisterPatientRequest request, bool forceRegister, string facilityId, CancellationToken ct = default)
-
+        public async Task<(string PersonId, string PatientNumber)> RegisterAndTriageAsync(
+    RegisterPatientRequest request, bool forceRegister, string facilityId, CancellationToken ct = default)
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
@@ -88,9 +88,9 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             var facility = await _db.Facilities.FindAsync(new object[] { facilityId }, ct)
                 ?? throw new InvalidOperationException("Facility not found.");
 
-            // 3. Check if they already have a number at this facility
+            // 3. Check if they already have ANY number anywhere in the country
             var existingNumber = await _db.PatientNumbers
-                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct);
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId, ct); // <--- Removed the facility check
 
             string patientNumberStr;
             string patientNumberId;
@@ -102,7 +102,7 @@ namespace EthiopianHealthcare.Infrastructure.Patients
             }
             else
             {
-                // 4. Generate a new number
+                // 4. Generate a new number ONLY if they don't have one anywhere
                 var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
                 var prefix = facility.Type == Domain.Enums.FacilityType.Hospital ? "HSP" : "HLC";
                 patientNumberStr = $"{prefix}-{facility.FacilityCode}-{sequence:D5}";
@@ -177,10 +177,7 @@ namespace EthiopianHealthcare.Infrastructure.Patients
 
         public async Task<string> StartVisitAsync(string personId, string facilityId, CancellationToken ct = default)
         {
-            var facility = await _db.Facilities.FindAsync(new object[] { facilityId }, ct)
-                ?? throw new InvalidOperationException("Facility not found.");
-
-            // 1. Check if they are ALREADY in the queue (not completed)
+            // 1. Check if the patient is already in an active encounter
             var existingEncounter = await _db.Encounters
                 .FirstOrDefaultAsync(e => e.PersonId == personId &&
                                           e.FacilityId == facilityId &&
@@ -188,37 +185,17 @@ namespace EthiopianHealthcare.Infrastructure.Patients
 
             if (existingEncounter != null)
             {
-                // They are already waiting, in triage, or with a doctor. 
-                // Just return the existing encounter ID so the UI doesn't create a duplicate.
-                return existingEncounter.Id;
+                // The patient is already in Triage, with a Doctor, in the Lab, or Admitted.
+                // Do NOT create a new encounter.
+                throw new InvalidOperationException($"This patient is already in the system (Status: {existingEncounter.Status}). Please check the Triage, Inpatient, or Doctor queues.");
             }
 
-            // 2. If not, find their patient number
+            // 2. If not in the queue, find their patient number for this facility
             var patientNumber = await _db.PatientNumbers
-                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct);
+                .FirstOrDefaultAsync(pn => pn.PersonId == personId && pn.IssuingFacilityId == facilityId, ct)
+                ?? throw new InvalidOperationException("Patient does not have a number at this facility.");
 
-            // Auto-issue a number if they don't have one at this facility yet
-            if (patientNumber == null)
-            {
-                var sequence = await _sequenceProvider.GetNextAsync(facilityId, ct);
-                string prefix = facility.Type == Domain.Enums.FacilityType.Hospital ? "HSP" : "HLC";
-                string number = $"{prefix}-{facility.FacilityCode}-{sequence:D5}";
-
-                patientNumber = new PatientNumber
-                {
-                    Id = Guid.NewGuid().ToString(),
-                    Number = number,
-                    PersonId = personId,
-                    IssuingFacilityId = facility.Id,
-                    IssuingFacilityCode = facility.FacilityCode,
-                    Sequence = (int)sequence,
-                    IssuedAt = DateTime.UtcNow,
-                    IsActive = true
-                };
-                _db.PatientNumbers.Add(patientNumber);
-            }
-
-            // 3. Create a new encounter
+            // 3. Create the new Encounter
             var encounter = new Domain.Entities.Encounter
             {
                 Id = Guid.NewGuid().ToString(),

@@ -24,13 +24,14 @@ namespace EthiopianHealthcare.Infrastructure.Admin
             {
                 Id = Guid.NewGuid().ToString(),
                 FullName = request.FullName,
-                Email = request.Email.ToLowerInvariant(),
+                Email = request.Email,
                 PasswordHash = PasswordHasher.HashPassword(tempPassword),
                 Role = request.Role,
                 Specialty = request.Specialty,
                 FacilityId = facilityId,
+                Phone = request.Phone, // <--- ADDED
+                MustChangePassword = true,
                 IsActive = true,
-                MustChangePassword = true, // Force them to change it on first login
                 CreatedAt = DateTime.UtcNow
             };
 
@@ -45,7 +46,7 @@ namespace EthiopianHealthcare.Infrastructure.Admin
             return await _db.StaffMembers
                 .AsNoTracking()
                 .Where(s => s.FacilityId == facilityId && s.IsActive == true) // <--- ADD THIS
-                .Select(s => new { s.Id, s.FullName, s.Email, s.Role, s.Specialty })
+                .Select(s => new { s.Id, s.FullName, s.Email,s.Phone, s.Role, s.Specialty })
                 .ToListAsync<object>(ct);
         }
 
@@ -68,7 +69,7 @@ namespace EthiopianHealthcare.Infrastructure.Admin
 
         }
 
-        public async Task UpdateStaffAsync(string staffId, string facilityId, string fullName, string role, string? specialty, CancellationToken ct = default)
+        public async Task UpdateStaffAsync(string staffId, string facilityId, string fullName, string? phone, string email, string role, string? specialty, CancellationToken ct = default)
         {
             // 1. Find the staff member
             var staff = await _db.StaffMembers
@@ -84,6 +85,8 @@ namespace EthiopianHealthcare.Infrastructure.Admin
 
             // 3. Update only the editable fields directly on the tracked entity
             staff.FullName = fullName;
+            staff.Phone = phone;
+            staff.Email = email;
             staff.Role = role;
             staff.Specialty = specialty;
 

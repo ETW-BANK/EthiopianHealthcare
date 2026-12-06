@@ -21,44 +21,52 @@ namespace EthiopianHealthcare.Domain.Entities
         public string IssuingFacilityId { get; set; } = default!;
         public Facility IssuingFacility { get; set; } = default!;
 
+        // 👇 ADD THIS PROPERTY
         public string PrescriberId { get; set; } = default!;
-        public DateTime PrescribedAt { get; set; }
+        public StaffMember? Prescriber { get; set; }
 
-        public PrescriptionStatus Status { get; set; } = PrescriptionStatus.Active;
+        public string SerialNumber { get; set; } = default!;
+        public string ClinicalServiceArea { get; set; } = "Outpatient";
+        public string? Diagnosis { get; set; }
+        public string? PatientCardNumber { get; set; }
 
-        /// <summary>Bumps each time a doctor approves a substitution.</summary>
-        public int Version { get; set; } = 1;
-
-        /// <summary>Free-text clinical instruction from the doctor.</summary>
+        public DateTime PrescribedAt { get; set; } = DateTime.UtcNow;
+        public PrescriptionStatus Status { get; set; }
+        public int Version { get; set; }
         public string? DoctorNote { get; set; }
-
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 
-        // Navigation
+        public string? DispenserId { get; set; }
+        public DateTime? DispensedAt { get; set; }
+
         public ICollection<PrescriptionItem> Items { get; set; } = new List<PrescriptionItem>();
-        public ICollection<PharmacySuggestion> Suggestions { get; set; } = new List<PharmacySuggestion>();
         public ICollection<PrescriptionEvent> Events { get; set; } = new List<PrescriptionEvent>();
+        public ICollection<PharmacySuggestion> Suggestions { get; set; } = new List<PharmacySuggestion>();
     }
 
-    public class PrescriptionItem
+public class PrescriptionItem
     {
         public string Id { get; set; } = default!;
-
         public string PrescriptionId { get; set; } = default!;
         public Prescription Prescription { get; set; } = default!;
+        public int Version { get; set; }
 
-        public string DrugCode { get; set; } = default!;   // national drug code
+        public string DrugCode { get; set; } = default!;
         public string DrugName { get; set; } = default!;
-        public string Dose { get; set; } = default!;       // "500mg"
-        public string Frequency { get; set; } = default!;  // "TID"
+        public string Dose { get; set; } = default!;
+        public string Frequency { get; set; } = default!;
         public int Quantity { get; set; }
         public int DurationDays { get; set; }
-
-        /// <summary>Version of the Prescription this item belongs to.</summary>
-        public int Version { get; set; } = 1;
-
-        /// <summary>True if this item came from an approved substitution.</summary>
         public bool IsSubstitution { get; set; }
+
+        // Dispensing Instructions
+        public string? DosageForm { get; set; }
+        public string? Route { get; set; }
+        public string? CompoundedDetails { get; set; }
+
+        // NEW: Track when this specific drug was replaced (for versioning)
+        public DateTime? SupersededAt { get; set; }
+        public int? SupersededByVersion { get; set; }
     }
 }
 

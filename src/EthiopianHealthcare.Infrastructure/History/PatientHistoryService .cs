@@ -24,7 +24,7 @@ public class PatientHistoryService : IPatientHistoryService
     }
 
     public async Task<PatientHistoryDto?> GetHistoryByPersonIdAsync(
-        string personId, int pageNumber, int pageSize, CancellationToken ct = default)
+    string personId, int pageNumber, int pageSize, CancellationToken ct = default)
     {
         var person = await _db.Persons
             .AsNoTracking()
@@ -32,7 +32,7 @@ public class PatientHistoryService : IPatientHistoryService
 
         if (person == null) return null;
 
-        // ── Paged: Encounters ────────────────────────────────────
+        // 1. Fetch Paged Encounters
         var encounters = await _db.Encounters
             .AsNoTracking()
             .Include(e => e.Facility)
@@ -44,73 +44,85 @@ public class PatientHistoryService : IPatientHistoryService
             .Skip((pageNumber - 1) * pageSize)
             .Take(pageSize)
             .Select(e => new EncounterHistoryDto(
-                e.Id,
-                e.Facility.FacilityCode,
-                e.Facility.Name,
-                e.StartedAt,
-                e.Status.ToString(),          // ← requires Status on DTO
-                e.ClinicalSummary,
-                e.Diagnosis,
-              e.Vitals != null ? new VitalsDto(
-    e.Vitals.BloodPressure,
-    e.Vitals.TemperatureCelsius,
-    e.Vitals.WeightKg,
-    e.Vitals.HeartRateBpm,
-    e.Vitals.RespiratoryRate,
-    e.Vitals.OxygenSaturation,
-    e.Vitals.PainLevel,
-    e.Vitals.HeightCm,
-    e.Vitals.Bmi,
-    e.Vitals.BloodGlucose,
-    e.Vitals.OrthostaticVitals,
-    e.Vitals.PeakFlow,
-    e.Vitals.HeadCircumferenceCm
-) : null,
-                e.LabRequests.Select(lr => new LabResultDto(
-                    lr.TestName,
-                    lr.Result != null ? lr.Result.ResultValue : "Pending",
-                    lr.Result != null ? lr.Result.Remarks : null
-                )).ToList()
+    e.Id,
+    e.Facility.FacilityCode,
+    e.Facility.Name,
+    e.StartedAt,
+    e.Status.ToString(), // <--- ADD THIS LINE (5th argument)
+    e.ClinicalSummary,
+    e.Diagnosis,
+    e.Vitals != null ? new VitalsDto(
+        e.Vitals.BloodPressure,
+        e.Vitals.TemperatureCelsius,
+        e.Vitals.WeightKg,
+        e.Vitals.HeartRateBpm,
+        e.Vitals.RespiratoryRate,
+        e.Vitals.OxygenSaturation,
+        e.Vitals.PainLevel,
+        e.Vitals.HeightCm,
+        e.Vitals.Bmi,
+        e.Vitals.BloodGlucose,
+        e.Vitals.OrthostaticVitals,
+        e.Vitals.PeakFlow,
+        e.Vitals.HeadCircumferenceCm
+    ) : null,
+    e.LabRequests.Select(lr => new LabResultDto(
+        lr.TestName,
+        lr.Result != null ? lr.Result.ResultValue : "Pending",
+        lr.Result != null ? lr.Result.Remarks : null
+    )).ToList()
+
             ))
             .ToListAsync(ct);
 
-        // ── Unpaged: ALL prescriptions (full medication history) ──
+        // 2. Fetch Prescriptions
         var prescriptions = await _db.Prescriptions
             .AsNoTracking()
             .Include(p => p.IssuingFacility)
             .Include(p => p.Items)
             .Include(p => p.Events)
+            .Include(p => p.Prescriber)
             .Where(p => p.PersonId == personId)
             .OrderByDescending(p => p.PrescribedAt)
             .ToListAsync(ct);
 
+        // 3. Map to DTOs (This defines rxDtos so the error goes away)
         var rxDtos = prescriptions.Select(rx => new PrescriptionHistoryDto(
-            rx.Id,
-            rx.IssuingFacility.FacilityCode,
-            rx.PrescriberId,
-            rx.PrescribedAt,
-            rx.Status,
-            rx.Version,
-            rx.Items
-                .Where(i => i.Version == rx.Version)
-                .Select(i => new PrescriptionItemDto(
-                    i.DrugName,
-                    i.Dose,
-                    i.Frequency,
-                    i.Quantity,
-                    i.IsSubstitution          // ← requires IsSubstitution on DTO
-                ))
-                .ToList(),
-            rx.Events
-                .OrderBy(e => e.OccurredAt)
-                .Select(e => new PrescriptionTimelineEventDto(
-                    e.OccurredAt,
-                    e.FacilityCode,
-                    e.ActorType.ToString(),
-                    e.ToStatus.ToString(),
-                    e.Remark
-                )).ToList()
-        )).ToList();
+        rx.Id,
+        rx.SerialNumber ?? "N/A",
+        rx.IssuingFacility.FacilityCode,
+        rx.PrescriberId,
+        rx.Prescriber?.FullName ?? "Unknown",
+        rx.Prescriber?.Email ?? "N/A",
+        rx.Prescriber?.Phone ?? "N/A",
+        rx.PrescribedAt,
+        rx.Status,
+        rx.Version,
+        rx.Diagnosis,
+        rx.ClinicalServiceArea,
+        rx.Items
+            // 👇 FIX: Get the latest version of the items, ignoring the rx.Version increment
+            .Where(i => i.Version == (rx.Items.Any() ? rx.Items.Max(item => item.Version) : 1) && i.SupersededAt == null)
+            .Select(i => new PrescriptionItemDto(
+                i.DrugName,
+                i.Dose,
+                i.Frequency,
+                i.Quantity,
+                i.IsSubstitution,
+                i.DosageForm,
+                i.Route,
+                i.CompoundedDetails
+            )).ToList(),
+        rx.Events
+            .OrderBy(e => e.OccurredAt)
+            .Select(e => new PrescriptionTimelineEventDto(
+                e.OccurredAt,
+                e.FacilityCode,
+                e.ActorType.ToString(),
+                e.ToStatus.ToString(),
+                e.Remark
+            )).ToList()
+    )).ToList();
 
         return new PatientHistoryDto(
             person.Id,

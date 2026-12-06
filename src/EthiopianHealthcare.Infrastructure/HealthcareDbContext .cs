@@ -27,6 +27,12 @@ namespace EthiopianHealthcare.Infrastructure
         public DbSet<VitalsRecord> VitalsRecords => Set<VitalsRecord>();
         public DbSet<LabRequest> LabRequests => Set<LabRequest>();
         public DbSet<LabResult> LabResults => Set<LabResult>();
+        public DbSet<InpatientCareOrder> InpatientCareOrders => Set<InpatientCareOrder>();
+        public DbSet<Ward> Wards => Set<Ward>();
+        public DbSet<Bed> Beds => Set<Bed>();
+        // Add to DbSets
+        public DbSet<Appointment> Appointments => Set<Appointment>();
+        public DbSet<AppointmentLabTest> AppointmentLabTests => Set<AppointmentLabTest>();
 
         protected override void OnModelCreating(ModelBuilder b)
         {
@@ -114,7 +120,17 @@ namespace EthiopianHealthcare.Infrastructure
                     .HasForeignKey(x => x.IssuingFacilityId)
                     .OnDelete(DeleteBehavior.Restrict);
             });
+            b.Entity<Ward>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Facility).WithMany().HasForeignKey(x => x.FacilityId).OnDelete(DeleteBehavior.Restrict);
+            });
 
+            b.Entity<Bed>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Ward).WithMany(w => w.Beds).HasForeignKey(x => x.WardId).OnDelete(DeleteBehavior.Cascade);
+            });
             // ── Encounter ──────────────────────────────────────────────
             b.Entity<Encounter>(e =>
             {
@@ -137,7 +153,23 @@ namespace EthiopianHealthcare.Infrastructure
                     .OnDelete(DeleteBehavior.Restrict);
 
                 e.HasIndex(x => new { x.PersonId, x.StartedAt });
+                e.HasIndex(x => new { x.FacilityId, x.IsAdmitted, x.Status });
+                e.HasOne(x => x.Bed).WithMany().HasForeignKey(x => x.BedId).OnDelete(DeleteBehavior.SetNull);
 
+            });
+
+            b.Entity<InpatientCareOrder>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+                e.Property(x => x.Instructions).IsRequired();
+                e.Property(x => x.OrderedByDoctorId).HasMaxLength(36).IsRequired();
+                e.Property(x => x.CompletedByNurseId).HasMaxLength(36);
+                e.HasOne(x => x.Encounter)
+                    .WithMany(en => en.InpatientCareOrders)
+                    .HasForeignKey(x => x.EncounterId)
+                    .OnDelete(DeleteBehavior.Restrict);
+                e.HasIndex(x => new { x.EncounterId, x.Status, x.OrderedAt });
             });
 
             b.Entity<VitalsRecord>(e =>
@@ -175,6 +207,11 @@ namespace EthiopianHealthcare.Infrastructure
                     .WithMany()
                     .HasForeignKey(x => x.IssuingFacilityId)
                     .OnDelete(DeleteBehavior.Restrict);
+                // 👇 ADD THIS BLOCK
+                e.HasOne(x => x.Prescriber)
+                    .WithMany()
+                    .HasForeignKey(x => x.PrescriberId)
+                    .OnDelete(DeleteBehavior.Restrict);
 
                 e.HasIndex(x => new { x.PersonId, x.PrescribedAt });
                 e.HasIndex(x => x.Status);
@@ -207,6 +244,12 @@ namespace EthiopianHealthcare.Infrastructure
                 e.HasOne(x => x.PharmacyFacility)
                     .WithMany()
                     .HasForeignKey(x => x.PharmacyFacilityId)
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                // 👇 ADD THIS BLOCK
+                e.HasOne(x => x.Pharmacist)
+                    .WithMany()
+                    .HasForeignKey(x => x.PharmacistId)
                     .OnDelete(DeleteBehavior.Restrict);
 
                 // ONE pending suggestion per prescription
@@ -273,6 +316,27 @@ namespace EthiopianHealthcare.Infrastructure
             {
                 e.HasKey(x => x.Id);
                 e.Property(x => x.Id).HasMaxLength(36);
+            });
+
+            b.Entity<Appointment>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.HasOne(x => x.Person).WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Facility).WithMany().HasForeignKey(x => x.FacilityId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.Doctor).WithMany().HasForeignKey(x => x.DoctorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasOne(x => x.CreatedByDoctor).WithMany().HasForeignKey(x => x.CreatedByDoctorId).OnDelete(DeleteBehavior.Restrict);
+                e.HasMany(x => x.LabTests).WithOne(x => x.Appointment).HasForeignKey(x => x.AppointmentId).OnDelete(DeleteBehavior.Cascade);
+
+                // Index for fast lookup by person and status
+                e.HasIndex(x => new { x.PersonId, x.Status, x.ScheduledDate });
+            });
+
+            b.Entity<AppointmentLabTest>(e =>
+            {
+                e.HasKey(x => x.Id);
+                e.Property(x => x.Id).HasMaxLength(36);
+                e.Property(x => x.TestName).IsRequired();
+                e.HasIndex(x => x.AppointmentId);
             });
         }
     }

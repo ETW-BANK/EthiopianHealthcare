@@ -4,6 +4,7 @@ using EthiopianHealthcare.Domain.Enums;
 using Microsoft.EntityFrameworkCore;
 
 
+
 namespace EthiopianHealthcare.Infrastructure.Prescription
 {
     public class PrescriptionService : IPrescriptionService
@@ -195,10 +196,9 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
         // ─────────────────────────────────────────────────────────────
         public async Task RejectSuggestionAsync(string suggestionId, string doctorId, string remark, CancellationToken ct = default)
         {
-            await using var tx = await _db.Database.BeginTransactionAsync(ct);
-
             var suggestion = await _db.PharmacySuggestions
                 .Include(s => s.Prescription)
+                    .ThenInclude(p => p.Encounter)
                 .FirstOrDefaultAsync(s => s.Id == suggestionId, ct)
                 ?? throw new InvalidOperationException("Suggestion not found.");
 
@@ -213,14 +213,15 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
             suggestion.DecidedAt = DateTime.UtcNow;
             suggestion.DoctorRemark = remark;
 
-            // 2. Revert Prescription to Active (Original items remain unchanged)
+            // 2. Revert Prescription to Active so the Pharmacist can see it, 
+            // but mark it clearly so they know the substitute was rejected.
             rx.Status = PrescriptionStatus.Active;
             rx.Version++;
 
             // 3. Log Event
             _db.PrescriptionEvents.Add(new PrescriptionEvent
             {
-                Id = Ulid.NewUlid().ToString(),
+                Id = Guid.NewGuid().ToString(),
                 PrescriptionId = rx.Id,
                 FromStatus = PrescriptionStatus.PendingDoctorApproval,
                 ToStatus = PrescriptionStatus.Active,
@@ -232,10 +233,11 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
                 RelatedSuggestionId = suggestion.Id
             });
 
-            await _db.SaveChangesAsync(ct);
-            await tx.CommitAsync(ct);
-        }
+            // 4. DO NOT change the Encounter status. 
+            // The patient remains in the doctor's queue.
 
+            await _db.SaveChangesAsync(ct);
+        }
         // Helper for Postgres/SqlServer unique constraint catching
         private static bool IsUniqueConstraintViolation(DbUpdateException ex)
         {
@@ -251,21 +253,22 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
         {
             await using var tx = await _db.Database.BeginTransactionAsync(ct);
 
+            // 1. Find the patient by number
             var patientNumber = await _db.PatientNumbers
                 .FirstOrDefaultAsync(pn => pn.Number == request.PatientNumber, ct)
                 ?? throw new InvalidOperationException($"Patient number '{request.PatientNumber}' not found.");
 
+            // 2. Find the facility
             var facility = await _db.Facilities
                 .FirstOrDefaultAsync(f => f.FacilityCode == request.FacilityCode, ct)
                 ?? throw new InvalidOperationException($"Facility '{request.FacilityCode}' not found.");
 
-            // Find the current active encounter for this patient to attach the prescription
+            // 3. Find the active encounter
             var encounter = await _db.Encounters
                 .FirstOrDefaultAsync(e => e.PersonId == patientNumber.PersonId && e.Status != Domain.Enums.EncounterStatus.Completed, ct);
 
             if (encounter == null)
             {
-                // If no active encounter exists (e.g., from older data), create one
                 encounter = new Domain.Entities.Encounter
                 {
                     Id = Guid.NewGuid().ToString(),
@@ -274,19 +277,20 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
                     PatientNumberId = patientNumber.Id,
                     StartedAt = DateTime.UtcNow,
                     ClinicalSummary = request.ClinicalSummary,
-                    RecordedBy = request.PrescriberId,
+                    RecordedBy = "Doctor",
                     CreatedAt = DateTime.UtcNow
                 };
                 _db.Encounters.Add(encounter);
             }
             else
             {
-                // Update the existing encounter with the clinical summary and complete it
+                // 👇 THE FIX: Only update the notes. DO NOT mark as Completed.
                 encounter.ClinicalSummary = request.ClinicalSummary;
-                encounter.Status = Domain.Enums.EncounterStatus.Completed;
-                encounter.EndedAt = DateTime.UtcNow;
+                // encounter.Status = Domain.Enums.EncounterStatus.Completed;  <-- REMOVED
+                // encounter.EndedAt = DateTime.UtcNow; <-- REMOVED
             }
 
+            // 4. Create the prescription with all the new Ethiopian Standard fields
             var prescription = new Domain.Entities.Prescription
             {
                 Id = Guid.NewGuid().ToString(),
@@ -298,6 +302,9 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
                 Status = PrescriptionStatus.Active,
                 Version = 1,
                 DoctorNote = request.DoctorNote,
+                ClinicalServiceArea = request.ClinicalServiceArea ?? "Outpatient",
+                Diagnosis = request.Diagnosis,
+                SerialNumber = $"RX-{facility.FacilityCode}-{Guid.NewGuid().ToString().Substring(0, 6).ToUpper()}",
                 CreatedAt = DateTime.UtcNow,
                 Items = request.Items.Select(i => new Domain.Entities.PrescriptionItem
                 {
@@ -309,11 +316,16 @@ namespace EthiopianHealthcare.Infrastructure.Prescription
                     Quantity = i.Quantity,
                     DurationDays = i.DurationDays,
                     Version = 1,
-                    IsSubstitution = false
+                    IsSubstitution = false,
+                    DosageForm = i.DosageForm,
+                    Route = i.Route,
+                    CompoundedDetails = i.CompoundedDetails
                 }).ToList()
             };
+
             _db.Prescriptions.Add(prescription);
 
+            // 5. Log the clinical event
             _db.PrescriptionEvents.Add(new Domain.Entities.PrescriptionEvent
             {
                 Id = Guid.NewGuid().ToString(),

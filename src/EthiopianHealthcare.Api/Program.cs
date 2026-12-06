@@ -1,4 +1,5 @@
-﻿using EthiopianHealthcare.Application.Admin;
+﻿using EthiopianHealthcare.Api.Hubs;
+using EthiopianHealthcare.Application.Admin;
 using EthiopianHealthcare.Application.Auth;
 using EthiopianHealthcare.Application.History;
 using EthiopianHealthcare.Application.Lab;
@@ -75,12 +76,13 @@ builder.Services.AddScoped<ITriageService, TriageService>();
 builder.Services.AddScoped<ILabService, LabService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IFacilityAdminService, FacilityAdminService>();
+    builder.Services.AddSignalR();
 
     builder.Services.AddFluentValidationAutoValidation();
 builder.Services.AddValidatorsFromAssemblyContaining<RegisterPatientRequest>();
 
 var jwtSecret = builder.Configuration["JwtSettings:Secret"]!;
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
         options.TokenValidationParameters = new TokenValidationParameters
@@ -93,15 +95,27 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = builder.Configuration["JwtSettings:Audience"],
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
         };
+
+        // 👇 ADD THIS BLOCK
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs/notifications"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 
+    // ...
 
-
-
-// ...
-
-builder.Services.AddOpenApi(options =>
+    builder.Services.AddOpenApi(options =>
 {
     options.AddDocumentTransformer((document, context, cancellationToken) =>
     {
@@ -171,6 +185,12 @@ var app = builder.Build();
                     IsActive = true       // <--- In case this is also required
                 };
                 db.Facilities.Add(defaultFacility);
+                db.PatientNumberCounters.Add(new PatientNumberCounter
+                {
+                    FacilityId = defaultFacility.Id,
+                    LastValue = 0,
+                    BlockSize = 1
+                });
 
                 // 2. Create the Super Admin
                 var superAdmin = new StaffMember
@@ -220,8 +240,9 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 
-app.Run();
+    app.Run();
 }
 catch (Exception ex)
 {

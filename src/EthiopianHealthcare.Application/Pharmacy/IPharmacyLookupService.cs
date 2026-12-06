@@ -1,29 +1,34 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
-
-namespace EthiopianHealthcare.Application.Pharmacy
+﻿namespace EthiopianHealthcare.Application.Pharmacy
 {
-    public record PharmacyPrescriptionItemDto(
-    string DrugName,
-    string Dose,
-    string Frequency,
-    int Quantity,
-    int DurationDays
-);
-
-    public record PharmacyPrescriptionDto(
-        string PrescriptionId,
-        string PrescriberId,
-        DateTime PrescribedAt,
-        string? DoctorNote,
-        List<PharmacyPrescriptionItemDto> Items
-    );
-
     public record PharmacyPatientLookupDto(
         string PatientNumber,
         string PatientName,
-        List<PharmacyPrescriptionDto> ActivePrescriptions
+        List<PrescriptionLookupDto> ActivePrescriptions
+    );
+
+    public record PrescriptionLookupDto(
+        string PrescriptionId,
+        string SerialNumber,
+        string PrescriberId,
+        string PrescriberName,
+        string PrescriberEmail,
+        string PrescriberPhone,
+        string? DoctorNote,
+        string? ClinicalServiceArea,
+        string? Diagnosis,
+        DateTime PrescribedAt,
+        bool HasRejectedSuggestion, // Only this is needed
+        List<PrescriptionItemLookupDto> Items
+    );
+
+    public record PrescriptionItemLookupDto(
+        string DrugName,
+        string Dose,
+        string Frequency,
+        int Quantity,
+        string? DosageForm,
+        string? Route,
+        string? CompoundedDetails
     );
 
     public interface IPharmacyLookupService

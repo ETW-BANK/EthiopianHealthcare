@@ -13,7 +13,6 @@ namespace EthiopianHealthcare.Infrastructure.Pharmacy
         public async Task<PharmacyPatientLookupDto?> LookupPatientAsync(
             string patientNumber, CancellationToken ct = default)
         {
-            // 1. Find the person by their patient number
             var patient = await _db.PatientNumbers
                 .Include(pn => pn.Person)
                 .AsNoTracking()
@@ -21,35 +20,44 @@ namespace EthiopianHealthcare.Infrastructure.Pharmacy
 
             if (patient == null) return null;
 
-            // 2. Find ALL Active prescriptions for this person
-            //    Only show prescriptions that are 'Active' (Status = 0), 
-            //    not ones awaiting doctor approval (they're still in motion).
-            var activeRx = await _db.Prescriptions
-                .Include(p => p.Items)
+            var prescriptions = await _db.Prescriptions
                 .AsNoTracking()
-                .Where(p => p.PersonId == patient.PersonId
-                            && p.Status == PrescriptionStatus.Active
-                            && p.Version > 0)
-                .OrderByDescending(p => p.PrescribedAt)
+                .Include(rx => rx.Items)
+                .Include(rx => rx.Suggestions)
+                .Include(rx => rx.Prescriber)
+                .Where(rx => rx.PersonId == patient.PersonId && rx.Status == PrescriptionStatus.Active)
+                .OrderByDescending(rx => rx.PrescribedAt)
                 .ToListAsync(ct);
 
-            // 3. Return the DTO
-            var rxDtos = activeRx.Select(rx => new PharmacyPrescriptionDto(
-                rx.Id,
-                rx.PrescriberId,
-                rx.PrescribedAt,
-                rx.DoctorNote,
-                rx.Items
-                    .Where(i => i.Version == rx.Version)   // Only show current version
-                    .Select(i => new PharmacyPrescriptionItemDto(
-                        i.DrugName, i.Dose, i.Frequency, i.Quantity, i.DurationDays))
-                    .ToList()
+            var rxDtos = prescriptions.Select(rx => new PrescriptionLookupDto(
+                PrescriptionId: rx.Id,
+                SerialNumber: rx.SerialNumber ?? "N/A",
+                PrescriberId: rx.PrescriberId,
+                PrescriberName: rx.Prescriber?.FullName ?? "Unknown",
+                PrescriberEmail: rx.Prescriber?.Email ?? "N/A",
+                PrescriberPhone: rx.Prescriber?.Phone ?? "N/A",
+                DoctorNote: rx.DoctorNote,
+                ClinicalServiceArea: rx.ClinicalServiceArea,
+                Diagnosis: rx.Diagnosis,
+                PrescribedAt: rx.PrescribedAt,
+                HasRejectedSuggestion: rx.Suggestions.Any(s => s.Status == SuggestionStatus.Rejected),
+                Items: rx.Items
+                    .Where(i => i.Version == rx.Version && i.SupersededAt == null)
+                    .Select(i => new PrescriptionItemLookupDto(
+                        DrugName: i.DrugName,
+                        Dose: i.Dose,
+                        Frequency: i.Frequency,
+                        Quantity: i.Quantity,
+                        DosageForm: i.DosageForm,
+                        Route: i.Route,
+                        CompoundedDetails: i.CompoundedDetails
+                    )).ToList()
             )).ToList();
 
             return new PharmacyPatientLookupDto(
-                patient.Number,
-                patient.Person.FullName,
-                rxDtos
+                PatientNumber: patient.Number,
+                PatientName: patient.Person.FullName,
+                ActivePrescriptions: rxDtos
             );
         }
     }

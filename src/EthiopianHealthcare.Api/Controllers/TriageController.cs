@@ -1,9 +1,11 @@
-﻿using EthiopianHealthcare.Application.Triage;
+﻿using EthiopianHealthcare.Api.Hubs;
+using EthiopianHealthcare.Application.Triage;
 using EthiopianHealthcare.Infrastructure;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using System.Security.Claims;
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
 
 namespace EthiopianHealthcare.Api.Controllers
 {
@@ -16,12 +18,14 @@ namespace EthiopianHealthcare.Api.Controllers
     {
         private readonly ITriageService _triageService;
         private readonly HealthcareDbContext _db;
+        private readonly IHubContext<NotificationHub> _hubContext;
 
-      
-        public TriageController(ITriageService triageService,HealthcareDbContext db)
+
+        public TriageController(ITriageService triageService,HealthcareDbContext db,IHubContext<NotificationHub> hubContext)
         {
             _triageService = triageService;
             _db = db;
+            _hubContext = hubContext;
         }
 
         [HttpGet("queue")]
@@ -50,6 +54,9 @@ namespace EthiopianHealthcare.Api.Controllers
         {
             var nurseId = User.FindFirstValue(ClaimTypes.NameIdentifier)!;
             await _triageService.RecordVitalsAsync(request, nurseId);
+
+            await _hubContext.Clients.All.SendAsync("QueueUpdated");
+
             return Ok(new { Message = "Vitals recorded. Patient moved to Doctor's queue." });
         }
     }
