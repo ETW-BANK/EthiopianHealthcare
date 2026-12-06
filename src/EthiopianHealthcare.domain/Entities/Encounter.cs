@@ -36,6 +36,7 @@ namespace EthiopianHealthcare.Domain.Entities
         public VitalsRecord? Vitals { get; set; }
         public ICollection<Prescription> Prescriptions { get; set; } = new List<Prescription>();
         public ICollection<LabRequest> LabRequests { get; set; } = new List<LabRequest>();
+        public ICollection<DiagnosticRequest> DiagnosticRequests { get; set; } = new List<DiagnosticRequest>();
         public ICollection<InpatientCareOrder> InpatientCareOrders { get; set; } = new List<InpatientCareOrder>();
     }
 }
